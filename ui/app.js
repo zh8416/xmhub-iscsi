@@ -8,7 +8,7 @@
 const doc = document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.10';
+const VERSION = '1.0.11';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 
 let toastTimer = null, busy = false;
@@ -743,8 +743,6 @@ function bind() {
     const button = event.target && event.target.closest && event.target.closest('.session-kick');
     if (button) disconnectSession(parseInt(button.dataset.tid, 10), parseInt(button.dataset.sid, 10));
   });
-  byId('aboutPermission').textContent =
-    '插件由社区插件市场以 root 服务托管，经网关认证后按机主身份校验配置；系统变更由后端严格校验后调用 tgtadm 执行。CHAP 密码只保存在插件状态目录（0600，root 可读），公开状态文件已脱敏。';
   byId('pluginVersion').textContent = '插件版本 ' + VERSION + ' · iSCSI Target 控制台';
 }
 
