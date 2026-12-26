@@ -1,126 +1,166 @@
+/* iSCSI Target 控制台 — 功能实现
+ * 外观与交互完全基于上游 HyperGlass 设计系统（styles.css + theme-init.js），
+ * 不携带任何自定义组件样式；外壳与视口算法对齐社区插件市场 / WebDAV 文件桥。
+ */
 (function () {
 'use strict';
-const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
+
+const doc = document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.7';
+const VERSION = '1.0.8';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
-let toastTimer = null, busy = false, statusData = null, configData = null;
+
+let toastTimer = null, busy = false;
+let statusData = null, configData = null, draftTargets = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
-let draftTargets = null;
 let lastAuditCount = 0;
-
-// Hub pages do not load the vendor client-bridge.js. Add the workbench-ui class
-// so style.css hides inactive .page sections: each top tab owns one view on
-// both desktop and mobile while keeping the familiar horizontal tab bar.
-// On desktop the host locks the viewport height with overflow:hidden, so we
-// also turn .shell into an explicit scroll container with a visible adaptive
-// scrollbar and wheel forwarding that covers all six tab pages.
-let shellScroller = null;
-
-// Uses the exact upstream desktop contract shared by the community plugin
-// market and the WebDAV file bridge:
-//   .hg-app-shell[data-host-channel=desktop_micro_app] + --hg-desktop-viewport-height
-//   .hg-desktop-scrollport provides the native narrow inertial scrollbar.
-function visibleHeight(root) {
-  let min = window.innerHeight || 0;
-  let node = root.parentElement;
-  let guard = 0;
-  while (node && guard++ < 20) {
-    const tag = (node.tagName || "").toLowerCase();
-    if (tag === "body" || tag === "html") break;
-    const h = node.clientHeight;
-    if (h > 200 && h < min) min = h;
-    node = node.parentElement || (node.getRootNode && node.getRootNode().host) || null;
-  }
-  return min;
-}
-
-function initShell() {
-  const root = doc.querySelector("[data-minas-plugin=iscsi]");
-  if (!root) return;
-  root.classList.add("workbench-ui");
-  const appShell = root.querySelector(".hg-app-shell");
-  const shell = root.querySelector(".shell");
-  if (!appShell || !shell) return;
-  shellScroller = shell;
-  const desktop = /SmartStorage|Electron/i.test(navigator.userAgent || "") ||
-    !!window.__MICRO_APP_ENVIRONMENT__ ||
-    !!(window.microApp && typeof window.microApp.dispatch === "function") ||
-    window.innerWidth >= 900;
-  if (!desktop) return;
-  root.classList.add("pc-scroll-ready");
-  appShell.setAttribute("data-host-channel", "desktop_micro_app");
-  let lastH = 0;
-
-  const applyViewport = () => {
-    const h = visibleHeight(root);
-    if (!h || h < 100 || h === lastH) return;
-    lastH = h;
-    appShell.style.setProperty("--hg-desktop-viewport-height", h + "px");
-  };
-  applyViewport();
-  window.addEventListener("resize", applyViewport);
-  window.setInterval(applyViewport, 800);
-  if (window.ResizeObserver) {
-    const ro = new ResizeObserver(applyViewport);
-    if (root.parentElement) ro.observe(root.parentElement);
-    ro.observe(root);
-  }
-
-  // Same wheel forwarding as the vendor client-bridge.js.
-  window.addEventListener("wheel", event => {
-    if (event.ctrlKey || !event.deltaY || !root.contains(event.target)) return;
-    const direction = event.deltaY > 0 ? 1 : -1;
-    let node = event.target;
-    let scroller = null;
-    while (node && node !== window.document.body) {
-      if (node.scrollHeight > node.clientHeight + 1) {
-        const overflowY = window.getComputedStyle(node).overflowY;
-        if (/auto|scroll|overlay/.test(overflowY)) {
-          const canScroll = direction > 0
-            ? node.scrollTop < node.scrollHeight - node.clientHeight - 1
-            : node.scrollTop > 1;
-          if (canScroll) { scroller = node; break; }
-        }
-      }
-      if (node === shell) break;
-      node = node.parentElement;
-    }
-    if (!scroller && shell.scrollHeight > shell.clientHeight + 1) {
-      const canScroll = direction > 0
-        ? shell.scrollTop < shell.scrollHeight - shell.clientHeight - 1
-        : shell.scrollTop > 1;
-      if (canScroll) scroller = shell;
-    }
-    if (!scroller) return;
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientHeight : 1);
-    scroller.scrollTop += delta;
-    event.preventDefault();
-    event.stopPropagation();
-  }, { capture: true, passive: false });
-
-  window.setTimeout(() => {
-    try {
-      const chain = [];
-      let n = root.parentElement;
-      while (n && chain.length < 7) {
-        const cs = window.getComputedStyle(n);
-        chain.push((n.tagName || "").toLowerCase() + "#" + (n.id || "") + ":" + n.clientHeight + "/" + cs.overflowY);
-        n = n.parentElement;
-      }
-      const info = { iw: window.innerWidth, ih: window.innerHeight,
-        used: lastH, channel: appShell.getAttribute("data-host-channel"),
-        rc: root.clientHeight, sc: shell.clientHeight, sh: shell.scrollHeight,
-        so: window.getComputedStyle(shell).overflowY, chain: chain };
-      fetch("theme-init.js?diag=" + encodeURIComponent(JSON.stringify(info)), { cache: "no-store" });
-    } catch (_) {}
-  }, 1500);
-}
 
 const PAGE_SIZE = { status: 8, sessions: 8, audit: 10, targets: 5, dir: 20 };
 const pageState = { status: 1, sessions: 1, audit: 1, targets: 1, dir: 1 };
 
+/* ---------- 上游外壳通道与桌面视口高度算法 ---------- */
+
+// 与上游 wv() 一致：识别桌面 micro-app / 手机 webview / 局域网直连
+function detectChannel() {
+  const path = (window.location && window.location.pathname) || '';
+  const proto = ((window.location && window.location.protocol) || '').toLowerCase();
+  const base = (doc.querySelector('meta[name="plugin-base-path"]') || {}).content || '';
+  if (window.__MICRO_APP_ENVIRONMENT__ || window.__MICRO_APP_PUBLIC_PATH__ ||
+      proto === 'file:' || /^\/[A-Za-z]:\/plugin\//.test(path) || /^\/[A-Za-z]:\/plugin\//.test(base)) {
+    return 'desktop_micro_app';
+  }
+  if (/(\/plugin\/[^/]+\/pluginhub)(?:\/|$)/.test(path) ||
+      /^\/plugin\/u?\d+\/xmhub[a-z0-9]+(?:\/|$)/.test(path) || base.startsWith('/plugin/')) {
+    return 'mobile_app_webview';
+  }
+  return 'lan_browser';
+}
+
+function channelLabel(mode) {
+  if (mode === 'desktop_micro_app') return '小米桌面客户端';
+  if (mode === 'mobile_app_webview') return '小米手机端';
+  return '局域网直连';
+}
+
+function parentOf(node) {
+  return node.assignedSlot || node.parentElement || (node.getRootNode && node.getRootNode().host) || null;
+}
+
+// 与上游 Rv() 一致：把祖先链最小可见边界换算成 --hg-desktop-viewport-height
+function installViewport(shell, mode) {
+  const apply = () => {
+    if (mode !== 'desktop_micro_app') {
+      shell.style.removeProperty('--hg-desktop-viewport-height');
+      return;
+    }
+    const ancestors = [];
+    for (let n = parentOf(shell); n; n = parentOf(n)) ancestors.push(n);
+    const vv = window.visualViewport;
+    const rect = shell.getBoundingClientRect();
+    const top = (vv && vv.offsetTop) || 0;
+    let bottom = top + ((vv && vv.height) || window.innerHeight);
+    for (const node of ancestors) {
+      const cs = window.getComputedStyle(node);
+      if (cs.overflowY === 'visible' || !node.offsetHeight) continue;
+      const r = node.getBoundingClientRect();
+      const scale = r.height / node.offsetHeight;
+      bottom = Math.min(bottom, r.top + (node.clientTop + node.clientHeight) * scale);
+    }
+    const scale = shell.offsetHeight ? rect.height / shell.offsetHeight : 1;
+    const height = Math.max(0, Math.floor((bottom - Math.max(top, rect.top)) / (scale || 1)));
+    shell.style.setProperty('--hg-desktop-viewport-height', height + 'px');
+  };
+  let frame = 0;
+  const schedule = () => {
+    if (frame) return;
+    frame = window.requestAnimationFrame(() => { frame = 0; apply(); });
+  };
+  apply();
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(schedule);
+    let n = parentOf(shell);
+    for (let guard = 0; n && guard < 12; n = parentOf(n), guard++) {
+      ro.observe(n);
+      n.addEventListener('scroll', schedule, { passive: true });
+    }
+    ro.observe(shell);
+  }
+  window.addEventListener('resize', schedule);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', schedule);
+    window.visualViewport.addEventListener('scroll', schedule);
+  }
+  window.setInterval(schedule, 800);
+}
+
+function initShell() {
+  const shell = byId('iscsiAppShell');
+  if (!shell) return;
+  const mode = detectChannel();
+  shell.setAttribute('data-host-channel', mode);
+  installViewport(shell, mode);
+  const strip = byId('stripChannel');
+  if (strip) strip.textContent = '通道：' + channelLabel(mode);
+}
+
+/* ---------- 通用工具（与上游图标、令牌一致） ---------- */
+
+function timer(callback, delay) {
+  return client ? client.setTimer(callback, delay) : setTimeout(callback, delay);
+}
+function clearTimer(handle) {
+  if (client) client.clearTimer(handle); else clearTimeout(handle);
+}
+function randomSuffix() {
+  const bytes = new Uint8Array(4);
+  if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.prototype.map.call(bytes, b => ('0' + b.toString(16)).slice(-2)).join('');
+}
+function esc(text) {
+  return String(text == null ? '' : text).replace(/[&<>"']/g, c => (
+    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+const ICONS = {
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>',
+  server: '<rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line>',
+  check: '<polyline points="20 6 9 17 4 12"></polyline>',
+  clock: '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>',
+  alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>',
+  disk: '<circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle>',
+  trash: '<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>',
+  chevron: '<polyline points="15 18 9 12 15 6"></polyline>',
+  unlock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path>',
+};
+function icon(name, size) {
+  return '<svg width="' + (size || 15) + '" height="' + (size || 15) +
+    '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (ICONS[name] || ICONS.disk) + '</svg>';
+}
+function pill(text, tone) {
+  const cls = tone === 'ok' ? 'hg-pill-ok'
+    : tone === 'warn' ? 'hg-pill-warn'
+    : tone === 'danger' ? 'hg-pill-danger'
+    : tone === 'system' ? 'hg-pill-system' : 'hg-pill-neutral';
+  return '<span class="hg-dm-status-pill ' + cls + '">' + esc(text) + '</span>';
+}
+function infoRow(label, value) {
+  return '<div class="hg-plugin-info-row"><span>' + esc(label) + '</span><span>' + value + '</span></div>';
+}
+function pagerHtml(key, total) {
+  const size = PAGE_SIZE[key] || 10;
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pageState[key] > pages) pageState[key] = pages;
+  const cur = pageState[key];
+  return '<div class="hg-wb-toolbar" data-pager="' + key + '"><span class="hg-field-hint hg-tabular-nums">第 ' +
+    cur + ' / ' + pages + ' 页 · 共 ' + total + ' 条</span><div class="hg-wb-actions">' +
+    '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm pager-prev"' + (cur <= 1 ? ' disabled' : '') + '>上一页</button>' +
+    '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm pager-next"' + (cur >= pages ? ' disabled' : '') + '>下一页</button>' +
+    '</div></div>';
+}
 function pageSlice(key, items) {
   const size = PAGE_SIZE[key] || 10;
   const pages = Math.max(1, Math.ceil(items.length / size));
@@ -130,35 +170,6 @@ function pageSlice(key, items) {
   return items.slice(start, start + size);
 }
 
-function pagerHtml(key, total) {
-  const size = PAGE_SIZE[key] || 10;
-  const pages = Math.max(1, Math.ceil(total / size));
-  if (pageState[key] > pages) pageState[key] = pages;
-  const cur = pageState[key];
-  return '<div class="wd-pager" data-pager="' + key + '">' +
-    '<button type="button" class="pager-prev"' + (cur <= 1 ? ' disabled' : '') + '>上一页</button>' +
-    '<span class="pager-info">第 ' + cur + ' / ' + pages + ' 页 · 共 ' + total + ' 条</span>' +
-    '<button type="button" class="pager-next"' + (cur >= pages ? ' disabled' : '') + '>下一页</button>' +
-    '</div>';
-}
-
-
-function timer(callback, delay) {
-  return client ? client.setTimer(callback, delay) : setTimeout(callback, delay);
-}
-function clearTimer(handle) {
-  if (client) client.clearTimer(handle); else clearTimeout(handle);
-}
-// 新建 Target 的默认 IQN 带一段随机后缀，避免同名或跨设备重名冲突。
-function randomSuffix() {
-  const bytes = new Uint8Array(4);
-  if (window.crypto && window.crypto.getRandomValues) {
-    window.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return Array.prototype.map.call(bytes, b => ('0' + b.toString(16)).slice(-2)).join('');
-}
 async function api(action, data) {
   const controller = new AbortController();
   const guard = timer(() => controller.abort(), 60000);
@@ -166,8 +177,7 @@ async function api(action, data) {
     const options = { method: 'POST', credentials: 'include', cache: 'no-store',
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}),
       signal: controller.signal };
-    const url = new URL('api/' + action, API_BASE);
-    const response = await fetch(url, options);
+    const response = await fetch(new URL('api/' + action, API_BASE), options);
     const raw = await response.text();
     let result;
     try { result = JSON.parse(raw); }
@@ -178,13 +188,15 @@ async function api(action, data) {
     return result;
   } finally { clearTimer(guard); }
 }
+
 function notify(message, error) {
   clearTimer(toastTimer);
+  const host = byId('toastHost');
   const toast = byId('toast');
-  toast.textContent = message;
-  toast.classList.toggle('error', !!error);
-  toast.hidden = false;
-  toastTimer = timer(() => { toast.hidden = true; }, error ? 12000 : 6000);
+  toast.querySelector('.hg-toast-text').textContent = message;
+  toast.className = 'hg-toast-banner ' + (error ? 'hg-modal-warn-box is-entering' : 'hg-modal-info-box is-entering');
+  host.hidden = false;
+  toastTimer = timer(() => { host.hidden = true; }, error ? 12000 : 6000);
 }
 function showError(message, target) {
   const box = byId(target || 'error');
@@ -193,45 +205,65 @@ function showError(message, target) {
 }
 function clearError() {
   byId('error').hidden = true;
-  const te = byId('targetError'); if (te) te.hidden = true;
+  const te = byId('targetError');
+  if (te) te.hidden = true;
 }
 function setBusy(on) {
   busy = on;
   doc.querySelectorAll('button').forEach(b => { b.disabled = on; });
 }
-function esc(text) {
-  return String(text == null ? '' : text).replace(/[&<>"']/g, c => (
-    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function field(label, input, hint) {
+  return '<div><label class="hg-field-label">' + esc(label) + '</label>' + input +
+    (hint ? '<div class="hg-field-hint">' + esc(hint) + '</div>' : '') + '</div>';
 }
-function pill(text, ok) {
-  const cls = ok === true ? 'ok' : ok === false ? 'bad' : '';
-  return '<span class="status-pill ' + cls + '">' + esc(text) + '</span>';
+function switchRow(label, hint, className, checked) {
+  return '<label class="hg-check-label">' +
+    '<input type="checkbox" class="hg-check-input ' + className + '"' + (checked ? ' checked' : '') + '>' +
+    '<span class="hg-check-box" aria-hidden="true"></span>' +
+    '<span class="hg-check-copy"><strong>' + esc(label) + '</strong>' +
+    (hint ? '<div class="hg-field-hint">' + esc(hint) + '</div>' : '') + '</span></label>';
 }
+function scroller() {
+  return doc.querySelector('.hg-desktop-scrollport') || doc.querySelector('.hg-app-shell');
+}
+
+/* ---------- 状态页 ---------- */
 
 function renderStatus() {
   const state = statusData && statusData.state;
-  const limits = statusData && statusData.limits || {};
-  const svc = state && state.service || {};
+  const limits = (statusData && statusData.limits) || {};
+  const svc = (state && state.service) || {};
   const targets = (state && state.targets) || [];
   const luncount = targets.reduce((n, t) => n + ((t.luns || []).length), 0);
   const sess = targets.reduce((n, t) => n + (t.sessions || 0), 0);
-  const enabled = configData && configData.global && configData.global.enabled;
-  byId('stGlobal').innerHTML = pill(enabled ? '开启' : '关闭', !!enabled);
-  byId('stService').innerHTML = pill(svc.active ? '运行中' : '已停止', !!svc.active);
-  byId('stPort').textContent = limits.port || 3260;
-  byId('stThreads').textContent = svc.ioThreads != null ? svc.ioThreads : '—';
-  byId('stTargets').textContent = targets.length;
-  byId('stLuns').textContent = luncount;
-  byId('stSessions').textContent = sess;
-  byId('stRevision').textContent = state ? state.appliedRevision : '—';
-  byId('stApplied').textContent = state ? (state.appliedAt || '—') : '—';
+  const enabled = !!(configData && configData.global && configData.global.enabled);
+
+  byId('stGlobal').className = 'hg-dm-status-pill ' + (enabled ? 'hg-pill-ok' : 'hg-pill-neutral');
+  byId('stGlobal').textContent = enabled ? '已启用' : '已关闭';
+  byId('stripPort').textContent = '受管端口：' + (limits.port || 3260);
+  byId('stripState').textContent = '状态：' + (svc.active ? 'tgtd 运行中' : 'tgtd 已停止');
+
+  const metrics = [
+    ['iSCSI 服务', pill(svc.active ? '运行中' : '已停止', svc.active ? 'ok' : 'warn')],
+    ['服务端口（固定）', '<span class="hg-tabular-nums">' + esc(limits.port || 3260) + '</span>'],
+    ['IO 线程', '<span class="hg-tabular-nums">' + (svc.ioThreads != null ? esc(svc.ioThreads) : '—') + '</span>'],
+    ['Target 数', '<span class="hg-tabular-nums">' + targets.length + '</span>'],
+    ['LUN 数', '<span class="hg-tabular-nums">' + luncount + '</span>'],
+    ['在线会话', '<span class="hg-tabular-nums">' + sess + '</span>'],
+    ['生效配置版本', '<span class="hg-tabular-nums">' + esc(state ? state.appliedRevision : '—') + '</span>'],
+    ['上次应用', esc(state ? (state.appliedAt || '—') : '—')],
+  ];
+  byId('stMetrics').innerHTML = metrics.map(m => infoRow(m[0], m[1])).join('');
+
   const rows = pageSlice('status', targets).map(t =>
-    '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.tid) + '</td><td class="wd-mono">' + esc(t.iqn) +
-    '</td><td>' + pill(t.enabled ? '启用' : '停用', !!t.enabled) + '</td><td>' + (t.luns || []).length +
-    '</td><td>' + (t.sessions || 0) + '</td></tr>').join('');
-  byId('stTargetRows').innerHTML = rows || '<tr><td colspan="6">暂无 Target，请在「Target 管理」添加</td></tr>';
-  const stPager = byId('stTargetPager');
-  if (stPager) stPager.innerHTML = targets.length > PAGE_SIZE.status ? pagerHtml('status', targets.length) : '';
+    '<div class="hg-plugin-info-row"><div class="hg-plugin-head-meta"><strong>' + esc(t.name) + '</strong>' +
+    '<div class="hg-plugin-kicker hg-tabular-nums">TID ' + esc(t.tid) + ' · ' + esc(t.iqn) + '</div></div>' +
+    '<div class="hg-wb-actions">' + pill(t.enabled ? '启用' : '停用', !!t.enabled) +
+    '<span class="hg-field-hint hg-tabular-nums">' + (t.luns || []).length + ' LUN · ' + (t.sessions || 0) + ' 会话</span></div></div>');
+  byId('stTargetRows').innerHTML = rows.length
+    ? rows.join('') : '<p class="hg-field-hint">暂无 Target，请在「Target 管理」添加</p>';
+  byId('stTargetPager').innerHTML = targets.length > PAGE_SIZE.status ? pagerHtml('status', targets.length) : '';
+
   const pending = byId('pending');
   if (statusData && statusData.pending) {
     pending.textContent = '配置已保存，正在应用到 tgtd…';
@@ -240,20 +272,20 @@ function renderStatus() {
   if (statusData && statusData.errors && statusData.errors.length) {
     showError('应用错误：' + statusData.errors.join('；'));
   }
-  // settings reflect desired config
   if (configData) {
     byId('cfgEnabled').checked = !!configData.global.enabled;
     byId('cfgThreads').value = configData.global.ioThreads || 4;
-    byId('cfgGlobalPill').textContent = configData.global.enabled ? '开启' : '关闭';
+    const cp = byId('cfgGlobalPill');
+    cp.className = 'hg-dm-status-pill ' + (enabled ? 'hg-pill-ok' : 'hg-pill-neutral');
+    cp.textContent = enabled ? '已启用' : '已关闭';
   }
 }
 
 function renderSessions() {
   const state = statusData && statusData.state;
-  // tgtadm exposes per-nexus initiator IQN + IP + sid via state when available.
   const nexus = (state && state.nexus) || [];
   if (!nexus.length) {
-    byId('sessionRows').innerHTML = '<p class="note">当前没有活动的 iSCSI 会话</p>';
+    byId('sessionRows').innerHTML = '<p class="hg-field-hint">当前没有活动的 iSCSI 会话</p>';
     return;
   }
   const targets = (state && state.targets) || [];
@@ -261,18 +293,16 @@ function renderSessions() {
     const hit = targets.filter(t => t.iqn === iqn)[0];
     return hit ? hit.name : '—';
   };
-  byId('sessionRows').innerHTML =
-    '<p class="note">断开会立即终止该 initiator 的连接（未写入的数据可能丢失），对方需重新连接。</p>' +
-    '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Target</th><th>Target IQN</th>' +
-    '<th>Initiator IQN</th><th>来源 IP</th><th>会话 ID</th><th>操作</th></tr></thead><tbody>' +
-    pageSlice('sessions', nexus).map(n => {
-      const canKick = Number.isInteger(n.tid) && Number.isInteger(n.sid);
-      return '<tr><td>' + esc(nameOf(n.target)) + '</td><td class="wd-mono">' + esc(n.target) +
-        '</td><td class="wd-mono">' + esc(n.initiator) + '</td><td>' + esc(n.ip) + '</td><td>' +
-        (canKick ? esc(n.sid) : '—') + '</td><td>' +
-        (canKick ? '<button type="button" class="session-kick" data-tid="' + n.tid +
-          '" data-sid="' + n.sid + '">断开会话</button>' : '—') + '</td></tr>';
-    }).join('') + '</tbody></table></div>' +
+  const rows = pageSlice('sessions', nexus).map(n => {
+    const canKick = Number.isInteger(n.tid) && Number.isInteger(n.sid);
+    return '<div class="hg-plugin-info-row"><div class="hg-plugin-head-meta"><strong>' + esc(nameOf(n.target)) + '</strong>' +
+      '<div class="hg-plugin-kicker">' + esc(n.initiator) + '</div></div><div class="hg-wb-actions">' +
+      '<span class="hg-field-hint hg-tabular-nums">' + esc(n.ip) + ' · SID ' + (canKick ? esc(n.sid) : '—') + '</span>' +
+      (canKick ? '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm session-kick" data-tid="' + n.tid +
+        '" data-sid="' + n.sid + '">' + icon('unlock', 14) + '断开会话</button>' : '') +
+      '</div></div>';
+  });
+  byId('sessionRows').innerHTML = rows.join('') +
     (nexus.length > PAGE_SIZE.sessions ? pagerHtml('sessions', nexus.length) : '');
 }
 
@@ -281,9 +311,8 @@ async function disconnectSession(tid, sid) {
   const requestId = 'kick-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
   try {
     setBusy(true);
-    await api('disconnect_session', {tid: tid, sid: sid, requestId: requestId});
-    notify('断开请求已提交，等待 root 代理执行…');
-    // Poll the published state for the matched result (agent runs ~15s).
+    await api('disconnect_session', { tid: tid, sid: sid, requestId: requestId });
+    notify('断开请求已提交，等待后端执行…');
     for (let i = 0; i < 20; i++) {
       await new Promise(resolve => timer(resolve, 1500));
       statusData = await api('status');
@@ -295,133 +324,69 @@ async function disconnectSession(tid, sid) {
       }
     }
     notify('已提交，但尚未收到执行结果，请稍后刷新会话', true);
-  } catch (e) {
-    showError(e.message);
-  } finally { setBusy(false); }
+  } catch (e) { showError(e.message); }
+  finally { setBusy(false); }
 }
+
+/* ---------- Target 管理 ---------- */
 
 function lunCardHtml(lun, li) {
-  return '<div class="wd-lun lun-card" data-lun="' + li + '">' +
-    '<div class="lun-card-head"><div class="lun-card-title"><span class="lun-badge">LUN ' + esc(li + 1) + '</span><span>磁盘镜像</span></div>' +
-      '<button type="button" class="lun-remove btn-quiet-danger">移除</button></div>' +
-    '<div class="iscsi-form-grid">' +
-      '<label class="field"><span>LUN 名称</span><input type="text" class="lun-name" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(lun.name || '') + '" placeholder="如 disk01" maxlength="32"></label>' +
-      '<label class="field"><span>容量（GB）</span><input type="number" class="lun-size" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" min="1" max="16384" step="1" value="' + esc(lun.sizeGB || 10) + '"></label>' +
-      '<label class="field"><span>存储池</span><input type="text" class="lun-pool" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc((configData && configData.defaultPool) || 'pool0') + '" readonly aria-readonly="true"><small>本机仅此一个存储池</small></label>' +
-      '<label class="field wide"><span>磁盘目录</span><span class="dir-picker"><input type="text" class="lun-dir" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(lun.dir || 'data/ISCSI') + '" maxlength="255" readonly aria-readonly="true"><button type="button" class="dir-pick">浏览…</button></span><small>在你自己的数据盘中选择文件夹</small></label>' +
-    '</div>' +
-  '</div>';
+  const pool = (configData && configData.defaultPool) || lun.pool || 'pool0';
+  return '<section class="hg-dm-panel wd-lun" data-lun="' + li + '">' +
+    '<div class="hg-dm-panel-head"><div class="hg-dm-panel-title-wrap">' +
+    '<span class="hg-dm-section-icon">' + icon('disk', 18) + '</span>' +
+    '<div><h3 class="hg-dm-panel-title">LUN ' + (li + 1) + '</h3><p class="hg-plugin-kicker">磁盘镜像</p></div></div>' +
+    '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm lun-remove">' + icon('trash', 14) + '移除</button></div>' +
+    '<div class="hg-wb-grid-2">' +
+      field('LUN 名称', '<input type="text" class="hg-input lun-name" value="' + esc(lun.name || '') + '" placeholder="如 disk01" maxlength="32">') +
+      field('容量（GB）', '<input type="number" class="hg-input hg-tabular-nums lun-size" min="1" max="16384" step="1" value="' + esc(lun.sizeGB || 10) + '">') +
+      field('存储池', '<input type="text" class="hg-input lun-pool" value="' + esc(pool) + '" readonly aria-readonly="true">', '本机仅此一个存储池') +
+      '<div><label class="hg-field-label">磁盘目录</label><div class="hg-folder-new-row">' +
+        '<input type="text" class="hg-input lun-dir" value="' + esc(lun.dir || 'data/ISCSI') + '" maxlength="255" readonly aria-readonly="true">' +
+        '<button type="button" class="hg-btn hg-btn-glass dir-pick">' + icon('folder', 14) + '浏览…</button>' +
+      '</div><div class="hg-field-hint">在你自己的数据盘中选择文件夹</div></div>' +
+    '</div></section>';
 }
 
-function targetCard(t, idx) {
-  const chap = t.chapEnabled;
+function targetCardHtml(t, idx) {
+  const chap = !!t.chapEnabled;
   const acl = t.aclMode === 'custom';
   const luns = (t.luns || []).map((l, li) => lunCardHtml(l, li)).join('');
-  const aclList = (t.acl || []).join('\n');
-  return '<section class="panel target-card" data-idx="' + idx + '">' +
-    '<div class="card-heading target-heading"><div><h2>Target #' + (idx + 1) + '</h2><p>一个 Target 可挂载多个 LUN，供客户端独立发现与连接。</p></div>' +
-      '<button type="button" class="target-remove btn-quiet-danger">删除此 Target</button></div>' +
-    '<div class="panel-body">' +
-      '<div class="iscsi-form-grid">' +
-        '<label class="field"><span>名称</span><input type="text" class="t-name" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(t.name || '') + '" maxlength="32" placeholder="如 storage"></label>' +
-        '<label class="field"><span>TID（1-64，唯一）</span><input type="number" class="t-tid" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" min="1" max="64" step="1" value="' + esc(t.tid || (idx + 1)) + '"></label>' +
-        '<label class="field wide"><span>IQN</span><input type="text" class="t-iqn" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(t.iqn || '') + '" placeholder="iqn.YYYY-MM.local.<主机名>:<账号>:<名称>-<随机后缀>"></label>' +
-      '</div>' +
-      '<div class="iscsi-section">' +
-        '<label class="setting-row"><span>启用此 Target<small>停用会从系统移除 Target，但保留 LUN 文件。</small></span><input type="checkbox" class="t-enabled" ' + (t.enabled !== false ? 'checked' : '') + '></label>' +
-        '<label class="setting-row"><span>启用 CHAP 认证<small>客户端连接需提供用户名与 12-16 位字母数字密码。</small></span><input type="checkbox" class="t-chap" ' + (chap ? 'checked' : '') + '></label>' +
-        '<div class="chap-fields" ' + (chap ? '' : 'hidden') + '><div class="iscsi-form-grid">' +
-          '<label class="field"><span>CHAP 用户名</span><input type="text" class="t-chapuser" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(t.chapUser || '') + '" maxlength="32"></label>' +
-          '<label class="field"><span>CHAP 密码（12-16 位字母数字）</span><input type="text" class="t-chapsecret" style="box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid #e4eaf2!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui,inherit)!important;font-size:16px!important;font-weight:400!important;line-height:24px!important;box-shadow:none!important;outline:0!important;appearance:none!important;-webkit-appearance:none!important" value="' + esc(t.chapSecret || '') + '" maxlength="16" autocomplete="off"></label>' +
-        '</div></div>' +
-      '</div>' +
-      '<div class="iscsi-section">' +
-        '<div class="section-heading"><h3>访问控制</h3><p>决定哪些客户端可以连接此 Target。</p></div>' +
-        '<label class="field"><span>允许范围</span><select class="t-aclmode"><option value="all" ' + (!acl ? 'selected' : '') + '>允许所有主机</option><option value="custom" ' + (acl ? 'selected' : '') + '>仅允许的 Initiator</option></select></label>' +
-        '<div class="acl-fields" ' + (acl ? '' : 'hidden') + '><label class="field"><span>允许的 Initiator IQN（每行一个）</span><textarea class="t-acl" rows="3" placeholder="iqn.1991-05.com.microsoft:pc1">' + esc(aclList) + '</textarea></label></div>' +
-      '</div>' +
-      '<div class="iscsi-section luns-section">' +
-        '<div class="section-heading"><h3>LUN 列表</h3><p>每个 LUN 是一块独立磁盘镜像，存放在你选定的数据目录。</p></div>' +
-        '<div class="wd-luns">' + (luns || '<p class="note lun-empty">尚无 LUN</p>') + '</div>' +
-        '<button type="button" class="lun-add">+ 添加 LUN</button>' +
+  return '<section class="hg-dm-panel target-card" data-idx="' + idx + '">' +
+    '<div class="hg-dm-panel-head"><div class="hg-dm-panel-title-wrap">' +
+    '<span class="hg-dm-section-icon">' + icon('server', 18) + '</span>' +
+    '<div><h2 class="hg-dm-panel-title">Target #' + (idx + 1) + '</h2>' +
+    '<p class="hg-plugin-kicker">一个 Target 可挂载多个 LUN，供客户端独立发现与连接</p></div></div>' +
+    '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm target-remove">' + icon('trash', 14) + '删除此 Target</button></div>' +
+    '<div class="hg-wb-grid-2">' +
+      field('名称', '<input type="text" class="hg-input t-name" value="' + esc(t.name || '') + '" maxlength="32" placeholder="如 storage">') +
+      field('TID（1-64，唯一）', '<input type="number" class="hg-input hg-tabular-nums t-tid" min="1" max="64" step="1" value="' + esc(t.tid || (idx + 1)) + '">') +
+      '<div style="grid-column:1/-1">' +
+        field('IQN', '<input type="text" class="hg-input t-iqn" value="' + esc(t.iqn || '') + '" placeholder="iqn.YYYY-MM.local.<主机名>:<账号>:<名称>-<随机后缀>">') +
       '</div>' +
     '</div>' +
+    '<div class="hg-plugin-info-list">' +
+      switchRow('启用此 Target', '停用会从系统移除 Target，但保留 LUN 文件。', 't-enabled', t.enabled !== false) +
+      switchRow('启用 CHAP 认证', '客户端连接需提供用户名与 12-16 位字母数字密码。', 't-chap', chap) +
+      '<div class="chap-fields"' + (chap ? '' : ' hidden') + '><div class="hg-wb-grid-2">' +
+        field('CHAP 用户名', '<input type="text" class="hg-input t-chapuser" value="' + esc(t.chapUser || '') + '" maxlength="32">') +
+        field('CHAP 密码（12-16 位字母数字）', '<input type="text" class="hg-input t-chapsecret" value="' + esc(t.chapSecret || '') + '" maxlength="16" autocomplete="off">') +
+      '</div></div>' +
+    '</div>' +
+    '<div class="hg-wb-grid-2">' +
+      '<div><label class="hg-field-label">允许范围</label>' +
+        '<select class="hg-input t-aclmode"><option value="all"' + (!acl ? ' selected' : '') + '>允许所有主机</option>' +
+        '<option value="custom"' + (acl ? ' selected' : '') + '>仅允许的 Initiator</option></select>' +
+        '<div class="hg-field-hint">决定哪些客户端可以连接此 Target</div></div>' +
+      '<div class="acl-fields"' + (acl ? '' : ' hidden') + '>' +
+        field('允许的 Initiator IQN（每行一个）',
+          '<textarea class="hg-textarea t-acl" rows="3" placeholder="iqn.1991-05.com.microsoft:pc1">' + esc((t.acl || []).join('\n')) + '</textarea>') +
+      '</div>' +
+    '</div>' +
+    '<div class="hg-wb-toolbar"><div class="hg-plugin-kicker">LUN 列表 · 每个 LUN 是一块独立磁盘镜像</div>' +
+      '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm lun-add">' + icon('plus', 14) + '添加 LUN</button></div>' +
+    '<div class="hg-workbench-stack wd-luns">' + (luns || '<p class="hg-field-hint lun-empty">尚无 LUN</p>') + '</div>' +
   '</section>';
-}
-
-function renderTargets() {
-  const editor = byId('targetEditor');
-  const all = Array.isArray(draftTargets) ? draftTargets : [];
-  if (!all.length) {
-    editor.innerHTML = '<p class="note">还没有 Target。点击「添加 Target」开始。</p>';
-    return;
-  }
-  const size = PAGE_SIZE.targets;
-  const start = (pageState.targets - 1) * size;
-  const slice = all.slice(start, start + size);
-  editor.innerHTML = slice.map((t, i) => targetCard(t, start + i)).join('') +
-    (all.length > size ? pagerHtml('targets', all.length) : '');
-  editor.querySelectorAll('.target-card').forEach(card => {
-    const idx = parseInt(card.dataset.idx, 10);
-    const touch = () => { targetsDirty = true; syncDraftFromDom(); };
-    const chap = card.querySelector('.t-chap');
-    chap.addEventListener('change', () => {
-      card.querySelector('.chap-fields').hidden = !chap.checked;
-      touch();
-    });
-    const aclMode = card.querySelector('.t-aclmode');
-    aclMode.addEventListener('change', () => {
-      card.querySelector('.acl-fields').hidden = aclMode.value !== 'custom';
-      touch();
-    });
-    card.querySelectorAll('input, select, textarea').forEach(el => {
-      el.addEventListener('input', touch);
-      el.addEventListener('change', touch);
-    });
-    card.querySelector('.t-name').addEventListener('change', syncIqn);
-    card.querySelector('.target-remove').addEventListener('click', () => {
-      syncDraftFromDom();
-      if (Number.isInteger(idx) && draftTargets[idx]) draftTargets.splice(idx, 1);
-      targetsDirty = true;
-      renderTargets();
-    });
-    card.querySelector('.lun-add').addEventListener('click', () => {
-      syncDraftFromDom();
-      const t = draftTargets[idx];
-      if (!t) return;
-      if (!Array.isArray(t.luns)) t.luns = [];
-      t.luns.push({ lun: t.luns.length + 1, name: '', sizeGB: 10, pool: 'pool0', dir: 'data/ISCSI' });
-      targetsDirty = true;
-      renderTargets();
-    });
-    card.querySelectorAll('.lun-remove').forEach(button => {
-      button.addEventListener('click', () => {
-        syncDraftFromDom();
-        const t = draftTargets[idx];
-        if (!t) return;
-        const lunEl = button.closest('.wd-lun');
-        const box = lunEl && lunEl.parentNode;
-        const li = box ? Array.prototype.indexOf.call(box.querySelectorAll('.wd-lun'), lunEl) : -1;
-        if (Array.isArray(t.luns) && li >= 0) t.luns.splice(li, 1);
-        targetsDirty = true;
-        renderTargets();
-      });
-    });
-    card.querySelectorAll('.dir-pick').forEach(button => {
-      button.addEventListener('click', () => openDirPicker(button.parentNode.querySelector('.lun-dir')));
-    });
-  });
-  function syncIqn() {
-    const name = card.querySelector('.t-name').value.trim();
-    const iqnField = card.querySelector('.t-iqn');
-    const suggest = configData.suggestIqn || 'iqn.local.nas:target';
-    if (name && (!iqnField.value || iqnField.dataset.auto !== '0')) {
-      const safeName = name.replace(/[^A-Za-z0-9_-]/g, '') || 'target';
-      iqnField.value = suggest + ':' + safeName + '-' + randomSuffix();
-      iqnField.dataset.auto = '1';
-      syncDraftFromDom();
-    }
-  }
 }
 
 function collectCard(card) {
@@ -449,7 +414,6 @@ function collectCard(card) {
     luns: luns,
   };
 }
-
 function syncDraftFromDom() {
   if (!Array.isArray(draftTargets)) return;
   doc.querySelectorAll('#targetEditor .target-card').forEach(card => {
@@ -457,17 +421,86 @@ function syncDraftFromDom() {
     if (Number.isInteger(idx) && draftTargets[idx]) draftTargets[idx] = collectCard(card);
   });
 }
-
 function collectTargets() {
   syncDraftFromDom();
   return Array.isArray(draftTargets) ? draftTargets : [];
 }
 
+function renderTargets() {
+  const editor = byId('targetEditor');
+  const all = Array.isArray(draftTargets) ? draftTargets : [];
+  if (!all.length) {
+    editor.innerHTML = '<section class="hg-state-panel">还没有 Target。点击上方「+ 添加 Target」开始。</section>';
+    return;
+  }
+  const size = PAGE_SIZE.targets;
+  const start = (pageState.targets - 1) * size;
+  const slice = all.slice(start, start + size);
+  editor.innerHTML = slice.map((t, i) => targetCardHtml(t, start + i)).join('') +
+    (all.length > size ? pagerHtml('targets', all.length) : '');
+  editor.querySelectorAll('.target-card').forEach(card => {
+    const idx = parseInt(card.dataset.idx, 10);
+    const touch = () => { targetsDirty = true; syncDraftFromDom(); };
+    const chap = card.querySelector('.t-chap');
+    chap.addEventListener('change', () => { card.querySelector('.chap-fields').hidden = !chap.checked; touch(); });
+    const aclMode = card.querySelector('.t-aclmode');
+    aclMode.addEventListener('change', () => { card.querySelector('.acl-fields').hidden = aclMode.value !== 'custom'; touch(); });
+    card.querySelectorAll('input, select, textarea').forEach(el => {
+      el.addEventListener('input', touch);
+      el.addEventListener('change', touch);
+    });
+    card.querySelector('.t-name').addEventListener('change', () => {
+      const name = card.querySelector('.t-name').value.trim();
+      const iqnField = card.querySelector('.t-iqn');
+      const suggest = (configData && configData.suggestIqn) || 'iqn.local.nas:target';
+      if (name && (!iqnField.value || iqnField.dataset.auto !== '0')) {
+        const safeName = name.replace(/[^A-Za-z0-9_-]/g, '') || 'target';
+        iqnField.value = suggest + ':' + safeName + '-' + randomSuffix();
+        iqnField.dataset.auto = '1';
+        touch();
+      }
+    });
+    card.querySelector('.target-remove').addEventListener('click', () => {
+      syncDraftFromDom();
+      if (Number.isInteger(idx) && draftTargets[idx]) draftTargets.splice(idx, 1);
+      targetsDirty = true;
+      renderTargets();
+    });
+    card.querySelector('.lun-add').addEventListener('click', () => {
+      syncDraftFromDom();
+      const t = draftTargets[idx];
+      if (!t) return;
+      if (!Array.isArray(t.luns)) t.luns = [];
+      t.luns.push({ lun: t.luns.length + 1, name: '', sizeGB: 10,
+        pool: (configData && configData.defaultPool) || 'pool0', dir: 'data/ISCSI' });
+      targetsDirty = true;
+      renderTargets();
+    });
+    card.querySelectorAll('.lun-remove').forEach(button => {
+      button.addEventListener('click', () => {
+        syncDraftFromDom();
+        const t = draftTargets[idx];
+        if (!t) return;
+        const lunEl = button.closest('.wd-lun');
+        const box = lunEl && lunEl.parentNode;
+        const li = box ? Array.prototype.indexOf.call(box.querySelectorAll('.wd-lun'), lunEl) : -1;
+        if (Array.isArray(t.luns) && li >= 0) t.luns.splice(li, 1);
+        targetsDirty = true;
+        renderTargets();
+      });
+    });
+    card.querySelectorAll('.dir-pick').forEach(button => {
+      button.addEventListener('click', () => openDirPicker(button.parentNode.querySelector('.lun-dir')));
+    });
+  });
+}
+
+/* ---------- 数据加载与保存 ---------- */
+
 async function loadAll() {
   setBusy(true);
   try {
-    const st = await api('status');
-    statusData = st;
+    statusData = await api('status');
     const cfg = await api('get_config');
     configData = cfg.config || {};
     configData.suggestIqn = cfg.suggestIqn;
@@ -479,9 +512,8 @@ async function loadAll() {
     renderTargets();
     renderSessions();
     clearError();
-  } catch (e) {
-    showError('加载失败：' + e.message);
-  } finally { setBusy(false); }
+  } catch (e) { showError('加载失败：' + e.message); }
+  finally { setBusy(false); }
 }
 
 async function saveTargets() {
@@ -489,22 +521,18 @@ async function saveTargets() {
   try {
     clearError();
     setBusy(true);
-    const targets = collectTargets();
     const payload = {
-      global: {
-        enabled: byId('cfgEnabled').checked,
-        ioThreads: parseInt(byId('cfgThreads').value, 10) || 4,
-      },
-      targets: targets,
+      global: { enabled: byId('cfgEnabled').checked, ioThreads: parseInt(byId('cfgThreads').value, 10) || 4 },
+      targets: collectTargets(),
     };
     const r = await api('save_config', payload);
     const box = byId('targetSaveResult');
-    box.textContent = r.message || '已保存'; box.hidden = false;
+    box.textContent = r.message || '已保存';
+    box.hidden = false;
     notify(r.message || '已保存并生效');
     await loadAll();
-  } catch (e) {
-    showError(e.message, 'targetError');
-  } finally { setBusy(false); }
+  } catch (e) { showError(e.message, 'targetError'); }
+  finally { setBusy(false); }
 }
 
 async function saveSettings() {
@@ -512,18 +540,14 @@ async function saveSettings() {
     clearError();
     setBusy(true);
     const payload = {
-      global: {
-        enabled: byId('cfgEnabled').checked,
-        ioThreads: parseInt(byId('cfgThreads').value, 10) || 4,
-      },
+      global: { enabled: byId('cfgEnabled').checked, ioThreads: parseInt(byId('cfgThreads').value, 10) || 4 },
       targets: collectTargets(),
     };
     const r = await api('save_config', payload);
     notify(r.message || '已保存');
     await loadAll();
-  } catch (e) {
-    showError(e.message);
-  } finally { setBusy(false); }
+  } catch (e) { showError(e.message); }
+  finally { setBusy(false); }
 }
 
 async function resetConfig() {
@@ -543,10 +567,12 @@ async function loadAudit() {
     const items = r.entries || [];
     lastAuditCount = items.length;
     byId('auditRows').innerHTML = items.length
-      ? pageSlice('audit', items).map(e => '<div class="event"><time>' + esc(e.at) + '</time><span>' + esc(e.action) +
-        '</span><span>' + esc(e.summary) + '</span><span class="event-result">' + esc(e.result) + '</span></div>').join('') +
-        (items.length > PAGE_SIZE.audit ? pagerHtml('audit', items.length) : '')
-      : '<p class="note">暂无操作记录</p>';
+      ? pageSlice('audit', items).map(e =>
+          '<div class="hg-plugin-info-row"><span class="hg-field-hint hg-tabular-nums">' + esc(e.at) + '</span>' +
+          '<span>' + esc(e.action) + ' · ' + esc(e.summary) + '</span>' +
+          pill(e.result, e.result === 'ok' ? 'ok' : 'warn') + '</div>').join('') +
+          (items.length > PAGE_SIZE.audit ? pagerHtml('audit', items.length) : '')
+      : '<p class="hg-field-hint">暂无操作记录</p>';
   } catch (e) { showError(e.message); }
 }
 
@@ -555,46 +581,42 @@ async function showCapabilities() {
     const r = await api('capabilities');
     const l = r.limits || {};
     const rows = [
-      ['服务端口', l.port + (l.portFixed ? '（固定）' : '')],
+      ['服务端口', (l.port || 3260) + (l.portFixed ? '（固定）' : '')],
       ['IO 线程范围', (l.ioThreadsRange || []).join(' - ')],
       ['TID 范围', (l.tidRange || []).join(' - ')],
       ['单 LUN 容量', (l.sizeRangeGB || []).join(' - ') + ' GB'],
       ['应用周期', (l.applyIntervalSeconds || 15) + ' 秒'],
       ['内核 LIO 支持', l.kernelLio ? '是' : '否（使用用户态 tgtd）'],
     ];
-    byId('capResult').innerHTML = '<ul class="wd-checks">' +
-      rows.map(x => '<li><span>' + esc(x[0]) + '</span><strong>' + esc(x[1]) + '</strong></li>').join('') +
-      '</ul><p class="note">' + esc(r.note || '') + '</p>';
+    byId('capResult').innerHTML = rows.map(x => infoRow(x[0], esc(x[1]))).join('') +
+      (r.note ? '<p class="hg-field-hint">' + esc(r.note) + '</p>' : '');
   } catch (e) { showError(e.message); }
 }
 
-function openDialog(dialog) {
-  if (client && typeof client.openDialog === 'function') client.openDialog(dialog);
-  else if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.hidden = false;
-}
-function closeDialog(dialog) {
-  if (typeof dialog.close === 'function' && dialog.open) dialog.close();
-  else dialog.hidden = true;
-}
+/* ---------- 目录选择弹窗 ---------- */
+
+function openDialog(el) { el.hidden = false; }
+function closeDialog(el) { el.hidden = true; }
+
 async function loadDirPicker() {
   const dialog = byId('dirPicker');
   try {
-    const result = await api('browse_dir', {path: dirPath});
+    const result = await api('browse_dir', { path: dirPath });
     dirPath = result.path || '';
-    byId('dirCurrent').textContent = dirPath ? '/nas/' + (configData.defaultPool || 'pool0') + '/' +
-      (statusData && statusData.account || '') + '/' + dirPath : '数据目录（根）';
+    byId('dirCurrent').textContent = dirPath
+      ? '/nas/' + ((configData && configData.defaultPool) || 'pool0') + '/' +
+        ((statusData && statusData.account) || '') + '/' + dirPath
+      : '数据目录（根）';
     byId('dirUp').disabled = !dirPath;
-    // The account root is only for navigation; LUN images must live in a
-    // named sub-directory (backend validation requires a non-empty path).
     byId('dirSelect').disabled = !dirPath;
     const entries = result.entries || [];
     byId('dirEntries').innerHTML = entries.length
-      ? '<ul class="wd-dir-list">' + pageSlice('dir', entries).map(e =>
-          '<li><button type="button" class="wd-dir-entry" data-path="' + esc(e.path) + '">' +
-          '<span class="wd-dir-icon" aria-hidden="true">▣</span>' + esc(e.name) + '</button></li>').join('') + '</ul>' +
+      ? pageSlice('dir', entries).map(e =>
+          '<button type="button" class="hg-folder-tree-item wd-dir-entry" data-path="' + esc(e.path) + '">' +
+          '<span class="hg-folder-tree-main">' + icon('folder', 16) + esc(e.name) + '</span>' +
+          '<span class="hg-picker-chevron">' + icon('chevron', 15) + '</span></button>').join('') +
           (entries.length > PAGE_SIZE.dir ? pagerHtml('dir', entries.length) : '')
-      : '<p class="note">该目录暂时没有可选的子文件夹，可直接选中当前目录或新建一个。</p>';
+      : '<p class="hg-field-hint">该目录暂时没有可选的子文件夹，可直接选中当前目录或新建一个。</p>';
   } catch (e) { showError(e.message); }
 }
 function openDirPicker(input) {
@@ -607,13 +629,15 @@ function bindDirPicker() {
   const dialog = byId('dirPicker');
   byId('dirCancel').addEventListener('click', () => closeDialog(dialog));
   dialog.querySelector('[data-dir-close]').addEventListener('click', () => closeDialog(dialog));
+  dialog.addEventListener('click', event => { if (event.target === dialog) closeDialog(dialog); });
   byId('dirUp').addEventListener('click', () => {
     dirPath = dirPath.includes('/') ? dirPath.slice(0, dirPath.lastIndexOf('/')) : '';
+    pageState.dir = 1;
     loadDirPicker();
   });
   byId('dirEntries').addEventListener('click', event => {
     const item = event.target && event.target.closest && event.target.closest('.wd-dir-entry');
-    if (item) { dirPath = item.dataset.path || ''; loadDirPicker(); }
+    if (item) { dirPath = item.dataset.path || ''; pageState.dir = 1; loadDirPicker(); }
   });
   byId('dirSelect').addEventListener('click', () => {
     if (!dirTarget) return;
@@ -623,30 +647,34 @@ function bindDirPicker() {
     notify('已选择目录：' + (dirPath || '数据目录（根）'));
   });
   byId('dirMkdir').addEventListener('click', async () => {
-    const field = byId('dirNewName');
-    const name = field.value.trim();
+    const fieldEl = byId('dirNewName');
+    const name = fieldEl.value.trim();
     if (!name) { notify('请先填写文件夹名称', true); return; }
     try {
-      const result = await api('mkdir_dir', {path: dirPath, name: name});
-      field.value = '';
+      const result = await api('mkdir_dir', { path: dirPath, name: name });
+      fieldEl.value = '';
       notify(result.message || '文件夹已创建');
       await loadDirPicker();
     } catch (e) { showError(e.message); }
   });
 }
 
+/* ---------- 页签与分页 ---------- */
+
 function switchPage(page) {
   syncDraftFromDom();
-  doc.querySelectorAll('.tab').forEach(t => {
+  doc.querySelectorAll('.hg-segmented-btn').forEach(t => {
     const active = t.dataset.page === page;
-    t.classList.toggle('active', active);
-    if (active) t.setAttribute('aria-current', 'page');
-    else t.removeAttribute('aria-current');
+    t.classList.toggle('is-active', active);
+    if (active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
-  doc.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
-  const scroller = shellScroller || doc.querySelector('.desktop-frame>.shell') || doc.querySelector('.shell');
-  if (scroller) scroller.scrollTop = 0;
-  else window.scrollTo(0, 0);
+  doc.querySelectorAll('.page').forEach(p => {
+    const active = p.id === 'page-' + page;
+    p.classList.toggle('is-active', active);
+    p.hidden = !active;
+  });
+  const box = scroller();
+  if (box) box.scrollTop = 0;
   if (page === 'sessions') renderSessions();
   if (page === 'audit') loadAudit();
   if (page === 'about') showCapabilities();
@@ -654,10 +682,10 @@ function switchPage(page) {
 
 function bindPagers() {
   doc.addEventListener('click', event => {
-    const btn = event.target && event.target.closest && event.target.closest('.wd-pager button');
+    const btn = event.target && event.target.closest && event.target.closest('.pager-prev, .pager-next');
     if (!btn || btn.disabled) return;
-    const pager = btn.closest('.wd-pager');
-    const key = pager && pager.dataset.pager;
+    const toolbar = btn.closest('.hg-wb-toolbar');
+    const key = toolbar && toolbar.dataset.pager;
     if (!key || !PAGE_SIZE[key]) return;
     const total = key === 'status' ? ((statusData && statusData.state && statusData.state.targets) || []).length
       : key === 'sessions' ? ((statusData && statusData.state && statusData.state.nexus) || []).length
@@ -680,7 +708,7 @@ function bindPagers() {
 
 function bind() {
   byId('refresh').addEventListener('click', loadAll);
-  doc.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchPage(t.dataset.page)));
+  doc.querySelectorAll('.hg-segmented-btn').forEach(t => t.addEventListener('click', () => switchPage(t.dataset.page)));
   bindPagers();
   byId('addTarget').addEventListener('click', () => {
     syncDraftFromDom();
@@ -691,7 +719,8 @@ function bind() {
     const t = { tid: tid, name: 'target' + tid,
       iqn: (cfg.suggestIqn || 'iqn.local.nas:target') + ':target' + tid + '-' + randomSuffix(),
       enabled: true, chapEnabled: false, chapUser: '', chapSecret: '',
-      aclMode: 'all', acl: [], luns: [{ lun: 1, name: 'disk' + tid, sizeGB: 10, pool: cfg.defaultPool || 'pool0', dir: 'data/ISCSI' }] };
+      aclMode: 'all', acl: [],
+      luns: [{ lun: 1, name: 'disk' + tid, sizeGB: 10, pool: cfg.defaultPool || 'pool0', dir: 'data/ISCSI' }] };
     draftTargets = list.concat([t]);
     pageState.targets = Math.ceil(draftTargets.length / PAGE_SIZE.targets);
     renderTargets();
@@ -712,10 +741,9 @@ function bind() {
     const button = event.target && event.target.closest && event.target.closest('.session-kick');
     if (button) disconnectSession(parseInt(button.dataset.tid, 10), parseInt(button.dataset.sid, 10));
   });
-  const perm = byId('aboutPermission');
-  if (perm) perm.textContent = '插件由社区插件市场以 root 服务托管，经网关认证后按机主身份校验配置；系统变更由后端严格校验后调用 tgtadm 执行。CHAP 密码只保存在插件状态目录（0600，root 可读），公开状态文件已脱敏。';
-  const ver = byId('pluginVersion');
-  if (ver) ver.textContent = '插件版本 ' + VERSION + ' · iSCSI Target 控制台';
+  byId('aboutPermission').textContent =
+    '插件由社区插件市场以 root 服务托管，经网关认证后按机主身份校验配置；系统变更由后端严格校验后调用 tgtadm 执行。CHAP 密码只保存在插件状态目录（0600，root 可读），公开状态文件已脱敏。';
+  byId('pluginVersion').textContent = '插件版本 ' + VERSION + ' · iSCSI Target 控制台';
 }
 
 initShell();

@@ -9,77 +9,232 @@
   <meta name="m5c-ui-engine" content="react-hyperglass" />
   <meta name="theme-color" content="#F2F5F9" />
   <title>iSCSI 存储</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
   <script src="./theme-init.js"></script>
   <link rel="stylesheet" href="./styles.css?v=24864529a2b93a19" />
-  <link rel="stylesheet" href="./iscsi-map.css?v=1.0.7" />
 </head>
 <body>
   <div id="root" class="plugin-workbench-mount" data-workbench-root="true" data-m5c-workbench-root="true">
-    <div data-minas-plugin="iscsi"><div class="minas-plugin-body">
-      <main class="hg-app-shell" id="iscsiAppShell">
-        <div class="shell hg-desktop-scrollport">
-<header class="plugin-header"><div><div class="eyebrow">XIAOMI SMART STORAGE</div><h1>iSCSI 存储</h1></div><button id="refresh" class="icon-button refresh-control" type="button" aria-label="刷新状态" title="刷新状态"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9 M20 4v5h-5"/></svg></button></header>
-<p id="error" class="notice warning" role="alert" hidden></p>
-<p id="pending" class="notice info" role="status" hidden></p>
-<nav class="tabs" aria-label="iSCSI 存储功能"><button type="button" class="tab active" data-page="status">状态</button><button type="button" class="tab" data-page="targets">Target 管理</button><button type="button" class="tab" data-page="sessions">在线会话</button><button type="button" class="tab" data-page="settings">全局设置</button><button type="button" class="tab" data-page="audit">操作记录</button><button type="button" class="tab" data-page="about">说明</button></nav>
+    <div class="hg-app-shell" id="iscsiAppShell" data-host-channel="desktop_micro_app" data-testid="standalone-workbench-iscsi">
+      <div class="hg-desktop-scrollport" data-hg-scroll-container="true">
+        <header class="hg-topbar">
+          <div class="hg-topbar-inner">
+            <div class="hg-brand-zone">
+              <img class="hg-brand-logo" src="./icon.png" alt="" />
+              <h1 class="hg-brand-title">iSCSI 存储</h1>
+            </div>
+            <div class="hg-topbar-actions">
+              <button id="refresh" class="hg-btn hg-btn-glass hg-btn-sm" type="button" aria-label="刷新状态">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                <span>刷新</span>
+              </button>
+            </div>
+          </div>
+        </header>
 
-<section id="page-status" class="page active">
-  <section class="wd-overview" aria-label="iSCSI 当前状态"><div class="wd-status-grid">
-    <div class="wd-status-item"><span>全局总开关</span><strong id="stGlobal" class="status-pill" role="status">读取中</strong></div>
-    <div class="wd-status-item"><span>iSCSI 服务</span><strong id="stService" class="status-pill">读取中</strong></div>
-    <div class="wd-status-item"><span>服务端口（固定）</span><strong id="stPort">3260</strong></div>
-    <div class="wd-status-item"><span>IO 线程</span><strong id="stThreads">—</strong></div>
-    <div class="wd-status-item"><span>Target 数</span><strong id="stTargets">—</strong></div>
-    <div class="wd-status-item"><span>LUN 数</span><strong id="stLuns">—</strong></div>
-    <div class="wd-status-item"><span>在线会话</span><strong id="stSessions">—</strong></div>
-    <div class="wd-status-item"><span>生效配置版本</span><strong id="stRevision">—</strong></div>
-    <div class="wd-status-item"><span>上次应用</span><strong id="stApplied">—</strong></div>
-  </div></section>
-  <section class="panel"><div class="panel-head"><h2>Target 概览</h2><span class="pill">iSCSI Target</span></div><div class="panel-body"><div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>名称</th><th>TID</th><th>IQN</th><th>状态</th><th>LUN</th><th>会话</th></tr></thead><tbody id="stTargetRows"><tr><td colspan="6">读取中</td></tr></tbody></table></div><div id="stTargetPager"></div><p class="note">Target 由 root 应用代理依据已保存配置创建；保存后最长约 15 秒生效。禁用 Target 不会删除 LUN 文件。</p></div></section>
-  <section class="panel"><div class="panel-head"><h2>能力边界自检</h2><span class="pill">设备视角</span></div><div class="panel-body"><div id="capResult" class="wd-checks"><p class="note">尚未检测</p></div></div><div class="panel-actions"><button id="showCapabilities" type="button">查看能力边界</button></div></section>
-</section>
+        <main class="hg-main">
+          <div class="hg-status-strip" role="status">
+            <span class="hg-status-chip hg-tabular-nums" id="stripPort">受管端口：3260</span>
+            <span class="hg-status-chip" id="stripChannel">通道：—</span>
+            <span class="hg-status-chip" id="stripState">状态：读取中…</span>
+          </div>
 
-<section id="page-targets" class="page">
-  <div class="section-heading page-heading"><div><h2>Target 管理</h2><p>在这里定义 Target 及其 LUN。点击保存后由 root 代理校验并应用；CHAP 密码仅保存在你自己的加密数据目录，界面不会回显完整密码。</p></div></div>
-  <div id="targetEditor"><p class="note">读取中…</p></div>
-  <div class="panel-actions iscsi-add-target"><button id="addTarget" type="button">+ 添加 Target</button></div>
-  <p id="targetSaveResult" class="notice info" role="status" hidden></p>
-  <p id="targetError" class="notice error form-feedback" role="alert" tabindex="-1" hidden></p>
-  <div class="panel-actions iscsi-footer-actions"><button id="reloadTargets" type="button">重新读取</button><button id="saveTargets" class="primary" type="button">保存 Target 配置</button></div>
-</section>
+          <div class="hg-wb-toolbar">
+            <div class="hg-segmented hg-segmented-group" role="tablist" aria-label="iSCSI 功能页签">
+              <button type="button" class="hg-segmented-btn is-active" data-page="status" role="tab" aria-current="page">状态</button>
+              <button type="button" class="hg-segmented-btn" data-page="targets" role="tab">Target 管理</button>
+              <button type="button" class="hg-segmented-btn" data-page="sessions" role="tab">在线会话</button>
+              <button type="button" class="hg-segmented-btn" data-page="settings" role="tab">全局设置</button>
+              <button type="button" class="hg-segmented-btn" data-page="audit" role="tab">操作记录</button>
+              <button type="button" class="hg-segmented-btn" data-page="about" role="tab">说明</button>
+            </div>
+          </div>
 
-<section id="page-sessions" class="page">
-  <section class="panel"><div class="panel-head"><h2>在线会话</h2><span class="pill">已连接 initiator</span></div><div class="panel-body"><div id="sessionRows"><p class="note">读取中…</p></div></div><div class="panel-actions"><button id="refreshSessions" type="button">刷新会话</button></div></section>
-</section>
+          <p id="error" class="hg-modal-warn-box" role="alert" hidden></p>
+          <p id="pending" class="hg-modal-info-box" role="status" hidden></p>
 
-<section id="page-settings" class="page">
-  <section class="panel"><div class="panel-head"><h2>全局总开关</h2><span id="cfgGlobalPill" class="pill">—</span></div><div class="panel-body"><label class="setting-row"><span>启用 iSCSI Target<small>关闭后停止 tgtd 服务，3260 端口不再监听；配置保留。</small></span><input id="cfgEnabled" type="checkbox" aria-label="启用 iSCSI Target"></label><label class="setting-row"><span>IO 线程数<small>并发处理能力，1-16；已实测 4 线程较单线程翻倍。改动会重启服务。</small></span><input id="cfgThreads" type="number" min="1" max="16" step="1" inputmode="numeric"></label></div><div class="panel-actions"><button id="saveSettings" class="primary" type="button">保存设置</button><button id="resetConfig" type="button">恢复默认</button></div></section>
-</section>
+          <section id="page-status" class="hg-workbench-stack page is-active" role="tabpanel">
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"></rect><rect x="2" y="14" width="20" height="7" rx="2"></rect><line x1="6" y1="6.5" x2="6.01" y2="6.5"></line><line x1="6" y1="17.5" x2="6.01" y2="17.5"></line></svg></span>
+                  <div><h2 class="hg-dm-panel-title">运行状态</h2><p class="hg-plugin-kicker">实时读取 root 代理发布的脱敏状态</p></div>
+                </div>
+                <span id="stGlobal" class="hg-dm-status-pill hg-pill-neutral">读取中</span>
+              </div>
+              <div class="hg-plugin-info-list" id="stMetrics"></div>
+            </section>
 
-<section id="page-audit" class="page"><section class="panel"><div class="panel-head"><h2>配置操作记录</h2><span class="pill">仅本插件保存</span></div><div id="auditRows" class="panel-body events"><p class="note">暂无操作记录</p></div><div class="panel-actions"><button id="loadAudit" type="button">刷新记录</button></div></section></section>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></span>
+                  <div><h2 class="hg-dm-panel-title">Target 概览</h2><p class="hg-plugin-kicker">由后端依据已保存配置校验并应用</p></div>
+                </div>
+                <span class="hg-dm-status-pill hg-pill-system">iSCSI Target</span>
+              </div>
+              <div id="stTargetRows" class="hg-plugin-info-list"></div>
+              <div id="stTargetPager"></div>
+              <p class="hg-field-hint">停用 Target 不会删除 LUN 数据文件；配置保存后会立即应用。</p>
+            </section>
 
-<section id="page-about" class="page"><section class="panel"><div class="panel-head"><h2>关于本插件</h2><span class="pill">请先看这里</span></div><div class="panel-body wd-about">
-<h3>它是什么</h3><p>本插件把这台小米智能存储变成一个标准的 iSCSI Target（服务端），你的电脑 / 群晖 / 飞牛用系统自带的 iSCSI 发起程序连接后，会得到一块像本地硬盘一样的磁盘，可在「磁盘管理」里初始化、分区、格式化。</p>
-<h3>技术实现与限制</h3><ul><li>设备内核未编译 LIO target，插件使用<strong>用户态 tgtd</strong>（tgt 1.0.98）提供标准 iSCSI 协议，兼容性已在 Windows 实机验证。</li><li>服务端口固定 <strong>3260</strong>，不可修改（主流 NAS 同样固定该端口）。</li><li>LUN 是<strong>稀疏文件</strong>（Thin Provisioning）：创建时几乎不占空间，按实际写入增长；删除 LUN 需要从文件层面确认，本界面不会自动删除数据文件。</li><li>速度受用户态转发与存储池 FUSE 层影响，实测约 100 MB/s 级别；这是当前硬件/内核条件下的合理水平。</li><li>支持 CHAP 单向认证（用户登录名 + 12-16 位字母数字密码）与按 initiator IQN 的访问控制；群晖/飞牛上常见的双向 CHAP、多会话共享文件系统等高级项不在本版本范围。</li></ul>
-<h3>如何连接</h3><p>在电脑的 iSCSI 发起程序里，目标服务器填设备 IP 或主机名，端口 3260，发现后连接对应 IQN 的 Target；若启用了 CHAP，在「高级」里填写用户名与密码。连上后到磁盘管理初始化新磁盘即可。切勿让多台主机同时写入同一未做集群文件系统的 LUN。</p>
-<h3>权限模型</h3><p id="aboutPermission">—</p>
-</div></section></section>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg></span>
+                  <div><h2 class="hg-dm-panel-title">能力边界自检</h2><p class="hg-plugin-kicker">设备视角下的协议与服务约束</p></div>
+                </div>
+                <button id="showCapabilities" class="hg-btn hg-btn-glass hg-btn-sm" type="button">查看能力边界</button>
+              </div>
+              <div id="capResult" class="hg-plugin-info-list"><p class="hg-field-hint">尚未检测</p></div>
+            </section>
+          </section>
 
-<footer id="pluginVersion">插件版本 1.0.0 · iSCSI Target 控制台</footer>
-<div id="toast" class="toast" role="status" hidden></div>
-<dialog id="dirPicker" class="wd-picker-dialog" aria-labelledby="dirPickerTitle">
-  <div class="wd-picker-head"><h2 id="dirPickerTitle">选择磁盘目录</h2><button type="button" class="wd-picker-close" data-dir-close aria-label="关闭目录选择">×</button></div>
-  <div class="wd-picker-body">
-    <p class="note">只显示你自己的数据目录中已存在的文件夹；点击文件夹进入，选中当前目录即可用作 LUN 存放位置。</p>
-    <div class="wd-picker-path"><span id="dirCurrent">读取中…</span><button type="button" id="dirUp">上一层</button></div>
-    <div id="dirEntries" class="wd-picker-entries"><p class="note">读取中…</p></div>
-    <div class="wd-picker-new"><input id="dirNewName" type="text" maxlength="255" placeholder="新文件夹名称"><button type="button" id="dirMkdir">新建文件夹</button></div>
-  </div>
-  <div class="wd-picker-foot"><button type="button" id="dirCancel">取消</button><button type="button" id="dirSelect" class="primary">选中当前目录</button></div>
-</dialog>
+          <section id="page-targets" class="hg-workbench-stack page" role="tabpanel" hidden>
+            <div class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg></span>
+                  <div><h2 class="hg-dm-panel-title">Target 管理</h2><p class="hg-plugin-kicker">定义 Target 与 LUN；CHAP 密码仅保存在插件状态目录，界面不回显完整密码</p></div>
+                </div>
+                <div class="hg-wb-actions">
+                  <button id="reloadTargets" class="hg-btn hg-btn-glass hg-btn-sm" type="button">重新读取</button>
+                  <button id="addTarget" class="hg-btn hg-btn-glass hg-btn-sm" type="button">+ 添加 Target</button>
+                </div>
+              </div>
+            </div>
+            <div id="targetEditor" class="hg-workbench-stack"></div>
+            <p id="targetSaveResult" class="hg-modal-info-box" role="status" hidden></p>
+            <p id="targetError" class="hg-modal-warn-box" role="alert" hidden></p>
+            <div class="hg-wb-toolbar">
+              <span class="hg-field-hint">保存后由后端严格校验并调用 tgtadm 应用；未保存的编辑在翻页时保留。</span>
+              <div class="hg-wb-actions">
+                <button id="saveTargets" class="hg-btn hg-btn-primary" type="button">保存 Target 配置</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="page-sessions" class="hg-workbench-stack page" role="tabpanel" hidden>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg></span>
+                  <div><h2 class="hg-dm-panel-title">在线会话</h2><p class="hg-plugin-kicker">当前已连接的 initiator</p></div>
+                </div>
+                <button id="refreshSessions" class="hg-btn hg-btn-glass hg-btn-sm" type="button">刷新会话</button>
+              </div>
+              <div id="sessionRows" class="hg-plugin-info-list"></div>
+              <p class="hg-field-hint">断开会立即终止该 initiator 的连接（未写入的数据可能丢失），对方需重新连接。</p>
+            </section>
+          </section>
+
+          <section id="page-settings" class="hg-workbench-stack page" role="tabpanel" hidden>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
+                  <div><h2 class="hg-dm-panel-title">全局设置</h2><p class="hg-plugin-kicker">服务总开关与 tgt 并发能力</p></div>
+                </div>
+                <span id="cfgGlobalPill" class="hg-dm-status-pill hg-pill-neutral">—</span>
+              </div>
+              <label class="hg-check-label">
+                <input id="cfgEnabled" class="hg-check-input" type="checkbox" aria-label="启用 iSCSI Target" />
+                <span class="hg-check-box" aria-hidden="true"></span>
+                <span class="hg-check-copy"><strong>启用 iSCSI Target</strong><div class="hg-field-hint">关闭后停止 tgtd 服务，3260 端口不再监听；配置保留。</div></span>
+              </label>
+              <div>
+                <label class="hg-field-label" for="cfgThreads">IO 线程数</label>
+                <input id="cfgThreads" class="hg-input hg-tabular-nums" type="number" min="1" max="16" step="1" inputmode="numeric" />
+                <div class="hg-field-hint">并发处理能力，1-16；已实测 4 线程较单线程翻倍。改动会重启服务。</div>
+              </div>
+              <div class="hg-wb-toolbar">
+                <span></span>
+                <div class="hg-wb-actions">
+                  <button id="resetConfig" class="hg-btn hg-btn-glass" type="button">恢复默认</button>
+                  <button id="saveSettings" class="hg-btn hg-btn-primary" type="button">保存设置</button>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section id="page-audit" class="hg-workbench-stack page" role="tabpanel" hidden>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></span>
+                  <div><h2 class="hg-dm-panel-title">配置操作记录</h2><p class="hg-plugin-kicker">仅本插件保存的审计日志</p></div>
+                </div>
+                <button id="loadAudit" class="hg-btn hg-btn-glass hg-btn-sm" type="button">刷新记录</button>
+              </div>
+              <div id="auditRows" class="hg-plugin-info-list"></div>
+            </section>
+          </section>
+
+          <section id="page-about" class="hg-workbench-stack page" role="tabpanel" hidden>
+            <section class="hg-dm-panel">
+              <div class="hg-dm-panel-head">
+                <div class="hg-dm-panel-title-wrap">
+                  <span class="hg-dm-section-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg></span>
+                  <div><h2 class="hg-dm-panel-title">关于本插件</h2><p class="hg-plugin-kicker">iSCSI Target 控制台 · 请先阅读</p></div>
+                </div>
+              </div>
+              <div class="hg-modal-body" style="padding:0">
+                <h3 class="hg-dm-panel-title" style="font-size:14px">它是什么</h3>
+                <p>本插件把这台小米智能存储变成一个标准的 iSCSI Target（服务端），你的电脑 / 群晖 / 飞牛用系统自带的 iSCSI 发起程序连接后，会得到一块像本地硬盘一样的磁盘，可在「磁盘管理」里初始化、分区、格式化。</p>
+                <h3 class="hg-dm-panel-title" style="font-size:14px">技术实现与限制</h3>
+                <ul>
+                  <li>设备内核未编译 LIO target，插件使用<strong>用户态 tgtd</strong>（tgt 1.0.98）提供标准 iSCSI 协议，兼容性已在 Windows 实机验证。</li>
+                  <li>服务端口固定 <strong>3260</strong>，不可修改（主流 NAS 同样固定该端口）。</li>
+                  <li>LUN 是<strong>稀疏文件</strong>（Thin Provisioning）：创建时几乎不占空间，按实际写入增长；删除 LUN 不会自动删除数据文件。</li>
+                  <li>速度受用户态转发与存储池 FUSE 层影响，实测约 100 MB/s 级别；这是当前硬件与内核条件下的合理水平。</li>
+                  <li>支持 CHAP 单向认证（用户名 + 12-16 位字母数字密码）与按 initiator IQN 的访问控制；双向 CHAP 等高级项不在本版本范围。</li>
+                </ul>
+                <h3 class="hg-dm-panel-title" style="font-size:14px">如何连接</h3>
+                <p>在电脑的 iSCSI 发起程序里，目标服务器填设备 IP 或主机名，端口 3260，发现后连接对应 IQN 的 Target；若启用了 CHAP，在「高级」里填写用户名与密码。连上后到磁盘管理初始化新磁盘即可。切勿让多台主机同时写入同一未做集群文件系统的 LUN。</p>
+                <h3 class="hg-dm-panel-title" style="font-size:14px">权限模型</h3>
+                <p id="aboutPermission">—</p>
+              </div>
+            </section>
+          </section>
+
+          <footer class="hg-plugin-kicker" id="pluginVersion">插件版本 1.0.8 · iSCSI Target 控制台</footer>
+        </main>
+      </div>
+
+      <div id="toastHost" class="hg-toast-host" hidden>
+        <div id="toast" class="hg-toast-banner hg-modal-info-box" role="status"><span class="hg-toast-text"></span></div>
+      </div>
+
+      <div id="dirPicker" class="hg-modal-overlay" hidden>
+        <div class="hg-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dirPickerTitle">
+          <div class="hg-modal-header">
+            <div class="hg-modal-header-copy">
+              <h2 id="dirPickerTitle" class="hg-modal-title">选择磁盘目录</h2>
+              <p class="hg-modal-subtitle">仅显示你自己的数据目录中已存在的文件夹</p>
+            </div>
+            <button type="button" class="hg-modal-close-btn" data-dir-close aria-label="关闭目录选择">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+          <div class="hg-modal-body">
+            <div class="hg-folder-action-bar">
+              <div class="hg-folder-breadcrumbs"><span id="dirCurrent" class="hg-folder-tree-path">读取中…</span></div>
+              <button type="button" id="dirUp" class="hg-btn hg-btn-glass hg-btn-sm hg-folder-action-btn">上一层</button>
+            </div>
+            <div id="dirEntries" class="hg-folder-tree-list"></div>
+            <div class="hg-folder-new-row">
+              <input id="dirNewName" class="hg-input" type="text" maxlength="255" placeholder="新文件夹名称" />
+              <button type="button" id="dirMkdir" class="hg-btn hg-btn-glass">新建文件夹</button>
+            </div>
+          </div>
+          <div class="hg-modal-footer">
+            <button type="button" id="dirCancel" class="hg-btn hg-btn-glass">取消</button>
+            <button type="button" id="dirSelect" class="hg-btn hg-btn-primary">选中当前目录</button>
+          </div>
         </div>
-      </main>
-    </div></div>
+      </div>
+    </div>
   </div>
-  <script src="app.js?v=1.0.7" defer></script>
-</body></html>
+  <script src="app.js?v=1.0.8" defer></script>
+</body>
+</html>
