@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta name="plugin-base-path" content="__COMMUNITY_BASE_PATH__"><title>iSCSI 存储</title><link rel="stylesheet" href="palette.css?v=1.0.0"><link rel="stylesheet" href="style.css?v=1.0.0"><link rel="stylesheet" href="pc-fix.css?v=1.0.0"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta name="plugin-base-path" content="__COMMUNITY_BASE_PATH__"><title>iSCSI 存储</title><link rel="stylesheet" href="palette.css?v=1.0.1"><link rel="stylesheet" href="style.css?v=1.0.1"><link rel="stylesheet" href="pc-fix.css?v=1.0.1"></head>
 <body><div data-minas-plugin="iscsi"><div class="minas-plugin-body"><main class="shell">
 <header class="plugin-header"><div><div class="eyebrow">XIAOMI SMART STORAGE</div><h1>iSCSI 存储</h1></div><button id="refresh" class="icon-button refresh-control" type="button" aria-label="刷新状态" title="刷新状态"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9 M20 4v5h-5"/></svg></button></header>
 <p id="error" class="notice warning" role="alert" hidden></p>
@@ -18,7 +18,7 @@
     <div class="wd-status-item"><span>生效配置版本</span><strong id="stRevision">—</strong></div>
     <div class="wd-status-item"><span>上次应用</span><strong id="stApplied">—</strong></div>
   </div></section>
-  <section class="panel"><div class="panel-head"><h2>Target 概览</h2><span class="pill">iSCSI Target</span></div><div class="panel-body"><div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>名称</th><th>TID</th><th>IQN</th><th>状态</th><th>LUN</th><th>会话</th></tr></thead><tbody id="stTargetRows"><tr><td colspan="6">读取中</td></tr></tbody></table></div><p class="note">Target 由 root 应用代理依据已保存配置创建；保存后最长约 15 秒生效。禁用 Target 不会删除 LUN 文件。</p></div></section>
+  <section class="panel"><div class="panel-head"><h2>Target 概览</h2><span class="pill">iSCSI Target</span></div><div class="panel-body"><div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>名称</th><th>TID</th><th>IQN</th><th>状态</th><th>LUN</th><th>会话</th></tr></thead><tbody id="stTargetRows"><tr><td colspan="6">读取中</td></tr></tbody></table></div><div id="stTargetPager"></div><p class="note">Target 由 root 应用代理依据已保存配置创建；保存后最长约 15 秒生效。禁用 Target 不会删除 LUN 文件。</p></div></section>
   <section class="panel"><div class="panel-head"><h2>能力边界自检</h2><span class="pill">设备视角</span></div><div class="panel-body"><div id="capResult" class="wd-checks"><p class="note">尚未检测</p></div></div><div class="panel-actions"><button id="showCapabilities" type="button">查看能力边界</button></div></section>
 </section>
 
@@ -60,4 +60,4 @@
   </div>
   <div class="wd-picker-foot"><button type="button" id="dirCancel">取消</button><button type="button" id="dirSelect" class="primary">选中当前目录</button></div>
 </dialog>
-</main></div></div><script src="app.js?v=1.0.0" defer></script></body></html>
+</main></div></div><script src="app.js?v=1.0.1" defer></script></body></html>

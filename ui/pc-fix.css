@@ -24,3 +24,12 @@
 }
 [data-minas-plugin="iscsi"] :is(.t-name,.t-iqn,.lun-name,.lun-pool,.lun-dir):is(:hover,:focus),
 [data-minas-plugin="iscsi"] :is(input[type=text],input[type=number]):is(:hover,:focus){border-color:#c8d2e0!important;background:#fff!important;box-shadow:none!important;outline:0!important}
+
+/* Hub shell layout: desktop frame height and unified list pagination. */
+[data-minas-plugin="iscsi"].workbench-ui.desktop-client .desktop-frame{height:100vh;height:100dvh;min-height:100vh;max-height:100dvh}
+[data-minas-plugin="iscsi"].workbench-ui.desktop-client .minas-plugin-body{height:100vh;height:100dvh}
+[data-minas-plugin="iscsi"] .wd-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:10px 0 2px;font-size:13px;color:var(--muted,#596579)}
+[data-minas-plugin="iscsi"] .wd-pager .pager-info{white-space:nowrap}
+[data-minas-plugin="iscsi"] .wd-pager button{min-height:32px;padding:5px 12px;border:1px solid var(--line,#d5dce5);border-radius:8px;background:var(--surface,#fff);color:var(--text,#20242a);font-size:13px;font-weight:600;cursor:pointer;box-shadow:none}
+[data-minas-plugin="iscsi"] .wd-pager button:hover:not(:disabled){border-color:var(--accent,#285fc2);background:var(--soft,#e9effb);box-shadow:none}
+[data-minas-plugin="iscsi"] .wd-pager button:disabled{opacity:.45;cursor:not-allowed}

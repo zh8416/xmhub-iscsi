@@ -3,10 +3,65 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
+let draftTargets = null;
+let lastAuditCount = 0;
+
+// Hub pages do not load the vendor client-bridge.js. Restore the minimal shell
+// classes and desktop frame required by workbench-ui style.css so each tab
+// owns one independent page and the desktop sidebar layout works.
+function initShell() {
+  const root = doc.querySelector('[data-minas-plugin="iscsi"]');
+  if (!root) return;
+  root.classList.add('workbench-ui');
+  const ua = (navigator.userAgent || '');
+  const desktop = /SmartStorage|Electron/i.test(ua) || !!window.__MICRO_APP_ENVIRONMENT__ ||
+    !!(window.microApp && typeof window.microApp.dispatch === 'function');
+  if (desktop) root.classList.add('desktop-client');
+  const shell = root.querySelector('.shell');
+  const tabs = root.querySelector('.tabs');
+  if (shell && tabs && tabs.parentElement === shell && desktop && !root.querySelector('.desktop-frame')) {
+    const frame = doc.createElement('div');
+    frame.className = 'desktop-frame';
+    shell.parentNode.insertBefore(frame, shell);
+    frame.appendChild(tabs);
+    frame.appendChild(shell);
+    const ver = doc.createElement('div');
+    ver.className = 'workbench-version';
+    ver.innerHTML = '<span class="workbench-version-line">iSCSI 存储 · ' + esc(VERSION) + '</span>';
+    tabs.appendChild(ver);
+  }
+  root.querySelectorAll(':is(.page,dialog) :is(input[type=text],input[type=number],input[type=search],select,textarea)')
+    .forEach(el => { el.style.setProperty('box-sizing', 'border-box', 'important'); });
+}
+
+const PAGE_SIZE = { status: 8, sessions: 8, audit: 10, targets: 5, dir: 20 };
+const pageState = { status: 1, sessions: 1, audit: 1, targets: 1, dir: 1 };
+
+function pageSlice(key, items) {
+  const size = PAGE_SIZE[key] || 10;
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  if (pageState[key] > pages) pageState[key] = pages;
+  if (pageState[key] < 1) pageState[key] = 1;
+  const start = (pageState[key] - 1) * size;
+  return items.slice(start, start + size);
+}
+
+function pagerHtml(key, total) {
+  const size = PAGE_SIZE[key] || 10;
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pageState[key] > pages) pageState[key] = pages;
+  const cur = pageState[key];
+  return '<div class="wd-pager" data-pager="' + key + '">' +
+    '<button type="button" class="pager-prev"' + (cur <= 1 ? ' disabled' : '') + '>上一页</button>' +
+    '<span class="pager-info">第 ' + cur + ' / ' + pages + ' 页 · 共 ' + total + ' 条</span>' +
+    '<button type="button" class="pager-next"' + (cur >= pages ? ' disabled' : '') + '>下一页</button>' +
+    '</div>';
+}
+
 
 function timer(callback, delay) {
   return client ? client.setTimer(callback, delay) : setTimeout(callback, delay);
@@ -90,11 +145,13 @@ function renderStatus() {
   byId('stSessions').textContent = sess;
   byId('stRevision').textContent = state ? state.appliedRevision : '—';
   byId('stApplied').textContent = state ? (state.appliedAt || '—') : '—';
-  const rows = targets.map(t =>
+  const rows = pageSlice('status', targets).map(t =>
     '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.tid) + '</td><td class="wd-mono">' + esc(t.iqn) +
     '</td><td>' + pill(t.enabled ? '启用' : '停用', !!t.enabled) + '</td><td>' + (t.luns || []).length +
     '</td><td>' + (t.sessions || 0) + '</td></tr>').join('');
   byId('stTargetRows').innerHTML = rows || '<tr><td colspan="6">暂无 Target，请在「Target 管理」添加</td></tr>';
+  const stPager = byId('stTargetPager');
+  if (stPager) stPager.innerHTML = targets.length > PAGE_SIZE.status ? pagerHtml('status', targets.length) : '';
   const pending = byId('pending');
   if (statusData && statusData.pending) {
     pending.textContent = '配置已保存，正在应用到 tgtd…';
@@ -128,14 +185,15 @@ function renderSessions() {
     '<p class="note">断开会立即终止该 initiator 的连接（未写入的数据可能丢失），对方需重新连接。</p>' +
     '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Target</th><th>Target IQN</th>' +
     '<th>Initiator IQN</th><th>来源 IP</th><th>会话 ID</th><th>操作</th></tr></thead><tbody>' +
-    nexus.map(n => {
+    pageSlice('sessions', nexus).map(n => {
       const canKick = Number.isInteger(n.tid) && Number.isInteger(n.sid);
       return '<tr><td>' + esc(nameOf(n.target)) + '</td><td class="wd-mono">' + esc(n.target) +
         '</td><td class="wd-mono">' + esc(n.initiator) + '</td><td>' + esc(n.ip) + '</td><td>' +
         (canKick ? esc(n.sid) : '—') + '</td><td>' +
         (canKick ? '<button type="button" class="session-kick" data-tid="' + n.tid +
           '" data-sid="' + n.sid + '">断开会话</button>' : '—') + '</td></tr>';
-    }).join('') + '</tbody></table></div>';
+    }).join('') + '</tbody></table></div>' +
+    (nexus.length > PAGE_SIZE.sessions ? pagerHtml('sessions', nexus.length) : '');
 }
 
 async function disconnectSession(tid, sid) {
@@ -213,53 +271,66 @@ function targetCard(t, idx) {
 
 function renderTargets() {
   const editor = byId('targetEditor');
-  const list = (configData && configData.targets) || [];
-  if (!list.length) {
+  const all = Array.isArray(draftTargets) ? draftTargets : [];
+  if (!all.length) {
     editor.innerHTML = '<p class="note">还没有 Target。点击「添加 Target」开始。</p>';
     return;
   }
-  editor.innerHTML = list.map((t, i) => targetCard(t, i)).join('');
+  const size = PAGE_SIZE.targets;
+  const start = (pageState.targets - 1) * size;
+  const slice = all.slice(start, start + size);
+  editor.innerHTML = slice.map((t, i) => targetCard(t, start + i)).join('') +
+    (all.length > size ? pagerHtml('targets', all.length) : '');
   editor.querySelectorAll('.target-card').forEach(card => {
+    const idx = parseInt(card.dataset.idx, 10);
+    const touch = () => { targetsDirty = true; syncDraftFromDom(); };
     const chap = card.querySelector('.t-chap');
     chap.addEventListener('change', () => {
       card.querySelector('.chap-fields').hidden = !chap.checked;
-      targetsDirty = true;
+      touch();
     });
     const aclMode = card.querySelector('.t-aclmode');
     aclMode.addEventListener('change', () => {
       card.querySelector('.acl-fields').hidden = aclMode.value !== 'custom';
-      targetsDirty = true;
+      touch();
     });
     card.querySelectorAll('input, select, textarea').forEach(el => {
-      el.addEventListener('input', () => { targetsDirty = true; });
-      el.addEventListener('change', () => { targetsDirty = true; });
+      el.addEventListener('input', touch);
+      el.addEventListener('change', touch);
     });
     card.querySelector('.t-name').addEventListener('change', syncIqn);
     card.querySelector('.target-remove').addEventListener('click', () => {
-      card.remove(); targetsDirty = true;
+      syncDraftFromDom();
+      if (Number.isInteger(idx) && draftTargets[idx]) draftTargets.splice(idx, 1);
+      targetsDirty = true;
+      renderTargets();
     });
     card.querySelector('.lun-add').addEventListener('click', () => {
-      const box = card.querySelector('.wd-luns');
-      const empty = box.querySelector('.lun-empty'); if (empty) empty.remove();
-      const n = box.querySelectorAll('.wd-lun').length;
-      const div = doc.createElement('div');
-      div.innerHTML = lunCardHtml({ name: '', sizeGB: 10, dir: 'data/ISCSI' }, n);
-      const added = div.firstElementChild;
-      box.appendChild(added);
-      bindLunRemove(added);
-      const pick = added.querySelector('.dir-pick');
-      if (pick) pick.addEventListener('click', () => openDirPicker(div.querySelector('.lun-dir')));
+      syncDraftFromDom();
+      const t = draftTargets[idx];
+      if (!t) return;
+      if (!Array.isArray(t.luns)) t.luns = [];
+      t.luns.push({ lun: t.luns.length + 1, name: '', sizeGB: 10, pool: 'pool0', dir: 'data/ISCSI' });
       targetsDirty = true;
+      renderTargets();
     });
-    card.querySelectorAll('.lun-remove').forEach(bindLunRemove);
+    card.querySelectorAll('.lun-remove').forEach(button => {
+      button.addEventListener('click', () => {
+        syncDraftFromDom();
+        const t = draftTargets[idx];
+        if (!t) return;
+        const lunEl = button.closest('.wd-lun');
+        const box = lunEl && lunEl.parentNode;
+        const li = box ? Array.prototype.indexOf.call(box.querySelectorAll('.wd-lun'), lunEl) : -1;
+        if (Array.isArray(t.luns) && li >= 0) t.luns.splice(li, 1);
+        targetsDirty = true;
+        renderTargets();
+      });
+    });
     card.querySelectorAll('.dir-pick').forEach(button => {
       button.addEventListener('click', () => openDirPicker(button.parentNode.querySelector('.lun-dir')));
     });
   });
-  function bindLunRemove(btn) {
-    const el = btn.classList && btn.classList.contains('lun-remove') ? btn : btn.querySelector('.lun-remove');
-    if (el) el.addEventListener('click', () => { el.closest('.wd-lun').remove(); targetsDirty = true; });
-  }
   function syncIqn() {
     const name = card.querySelector('.t-name').value.trim();
     const iqnField = card.querySelector('.t-iqn');
@@ -268,39 +339,48 @@ function renderTargets() {
       const safeName = name.replace(/[^A-Za-z0-9_-]/g, '') || 'target';
       iqnField.value = suggest + ':' + safeName + '-' + randomSuffix();
       iqnField.dataset.auto = '1';
+      syncDraftFromDom();
     }
   }
 }
 
-function collectTargets() {
-  const cards = doc.querySelectorAll('#targetEditor .target-card');
-  const result = [];
-  cards.forEach(card => {
-    const luns = [];
-    card.querySelectorAll('.wd-lun').forEach((lun, i) => {
-      luns.push({
-        lun: i + 1,
-        name: lun.querySelector('.lun-name').value.trim(),
-        sizeGB: parseInt(lun.querySelector('.lun-size').value, 10),
-        pool: lun.querySelector('.lun-pool').value.trim() || 'pool0',
-        dir: lun.querySelector('.lun-dir').value.trim() || 'data/ISCSI',
-      });
-    });
-    const chap = card.querySelector('.t-chap').checked;
-    result.push({
-      tid: parseInt(card.querySelector('.t-tid').value, 10),
-      name: card.querySelector('.t-name').value.trim(),
-      iqn: card.querySelector('.t-iqn').value.trim(),
-      enabled: card.querySelector('.t-enabled').checked,
-      chapEnabled: chap,
-      chapUser: chap ? card.querySelector('.t-chapuser').value.trim() : '',
-      chapSecret: chap ? card.querySelector('.t-chapsecret').value.trim() : '',
-      aclMode: card.querySelector('.t-aclmode').value,
-      acl: card.querySelector('.t-acl').value.split('\n').map(s => s.trim()).filter(Boolean),
-      luns: luns,
+function collectCard(card) {
+  const luns = [];
+  card.querySelectorAll('.wd-lun').forEach((lun, i) => {
+    luns.push({
+      lun: i + 1,
+      name: lun.querySelector('.lun-name').value.trim(),
+      sizeGB: parseInt(lun.querySelector('.lun-size').value, 10),
+      pool: lun.querySelector('.lun-pool').value.trim() || 'pool0',
+      dir: lun.querySelector('.lun-dir').value.trim() || 'data/ISCSI',
     });
   });
-  return result;
+  const chap = card.querySelector('.t-chap').checked;
+  return {
+    tid: parseInt(card.querySelector('.t-tid').value, 10),
+    name: card.querySelector('.t-name').value.trim(),
+    iqn: card.querySelector('.t-iqn').value.trim(),
+    enabled: card.querySelector('.t-enabled').checked,
+    chapEnabled: chap,
+    chapUser: chap ? card.querySelector('.t-chapuser').value.trim() : '',
+    chapSecret: chap ? card.querySelector('.t-chapsecret').value.trim() : '',
+    aclMode: card.querySelector('.t-aclmode').value,
+    acl: card.querySelector('.t-acl').value.split('\n').map(s => s.trim()).filter(Boolean),
+    luns: luns,
+  };
+}
+
+function syncDraftFromDom() {
+  if (!Array.isArray(draftTargets)) return;
+  doc.querySelectorAll('#targetEditor .target-card').forEach(card => {
+    const idx = parseInt(card.dataset.idx, 10);
+    if (Number.isInteger(idx) && draftTargets[idx]) draftTargets[idx] = collectCard(card);
+  });
+}
+
+function collectTargets() {
+  syncDraftFromDom();
+  return Array.isArray(draftTargets) ? draftTargets : [];
 }
 
 async function loadAll() {
@@ -312,6 +392,8 @@ async function loadAll() {
     configData = cfg.config || {};
     configData.suggestIqn = cfg.suggestIqn;
     configData.defaultPool = cfg.defaultPool;
+    draftTargets = JSON.parse(JSON.stringify(configData.targets || []));
+    pageState.targets = 1;
     targetsDirty = false;
     renderStatus();
     renderTargets();
@@ -338,7 +420,7 @@ async function saveTargets() {
     const r = await api('save_config', payload);
     const box = byId('targetSaveResult');
     box.textContent = r.message || '已保存'; box.hidden = false;
-    notify('已保存，等待生效');
+    notify(r.message || '已保存并生效');
     await loadAll();
   } catch (e) {
     showError(e.message, 'targetError');
@@ -354,7 +436,7 @@ async function saveSettings() {
         enabled: byId('cfgEnabled').checked,
         ioThreads: parseInt(byId('cfgThreads').value, 10) || 4,
       },
-      targets: (configData && configData.targets) || [],
+      targets: collectTargets(),
     };
     const r = await api('save_config', payload);
     notify(r.message || '已保存');
@@ -379,9 +461,11 @@ async function loadAudit() {
   try {
     const r = await api('audit');
     const items = r.entries || [];
+    lastAuditCount = items.length;
     byId('auditRows').innerHTML = items.length
-      ? items.map(e => '<div class="event"><time>' + esc(e.at) + '</time><span>' + esc(e.action) +
-        '</span><span>' + esc(e.summary) + '</span><span class="event-result">' + esc(e.result) + '</span></div>').join('')
+      ? pageSlice('audit', items).map(e => '<div class="event"><time>' + esc(e.at) + '</time><span>' + esc(e.action) +
+        '</span><span>' + esc(e.summary) + '</span><span class="event-result">' + esc(e.result) + '</span></div>').join('') +
+        (items.length > PAGE_SIZE.audit ? pagerHtml('audit', items.length) : '')
       : '<p class="note">暂无操作记录</p>';
   } catch (e) { showError(e.message); }
 }
@@ -426,9 +510,10 @@ async function loadDirPicker() {
     byId('dirSelect').disabled = !dirPath;
     const entries = result.entries || [];
     byId('dirEntries').innerHTML = entries.length
-      ? '<ul class="wd-dir-list">' + entries.map(e =>
+      ? '<ul class="wd-dir-list">' + pageSlice('dir', entries).map(e =>
           '<li><button type="button" class="wd-dir-entry" data-path="' + esc(e.path) + '">' +
-          '<span class="wd-dir-icon" aria-hidden="true">▣</span>' + esc(e.name) + '</button></li>').join('') + '</ul>'
+          '<span class="wd-dir-icon" aria-hidden="true">▣</span>' + esc(e.name) + '</button></li>').join('') + '</ul>' +
+          (entries.length > PAGE_SIZE.dir ? pagerHtml('dir', entries.length) : '')
       : '<p class="note">该目录暂时没有可选的子文件夹，可直接选中当前目录或新建一个。</p>';
   } catch (e) { showError(e.message); }
 }
@@ -471,17 +556,55 @@ function bindDirPicker() {
 }
 
 function switchPage(page) {
-  doc.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === page));
+  syncDraftFromDom();
+  doc.querySelectorAll('.tab').forEach(t => {
+    const active = t.dataset.page === page;
+    t.classList.toggle('active', active);
+    if (active) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+  });
   doc.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
+  const scroller = doc.querySelector('.desktop-frame>.shell') || doc.querySelector('.shell');
+  if (scroller) scroller.scrollTop = 0;
+  else window.scrollTo(0, 0);
   if (page === 'sessions') renderSessions();
   if (page === 'audit') loadAudit();
+  if (page === 'about') showCapabilities();
+}
+
+function bindPagers() {
+  doc.addEventListener('click', event => {
+    const btn = event.target && event.target.closest && event.target.closest('.wd-pager button');
+    if (!btn || btn.disabled) return;
+    const pager = btn.closest('.wd-pager');
+    const key = pager && pager.dataset.pager;
+    if (!key || !PAGE_SIZE[key]) return;
+    const total = key === 'status' ? ((statusData && statusData.state && statusData.state.targets) || []).length
+      : key === 'sessions' ? ((statusData && statusData.state && statusData.state.nexus) || []).length
+      : key === 'audit' ? (lastAuditCount || 0)
+      : key === 'targets' ? (draftTargets || []).length
+      : 0;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE[key]));
+    const delta = btn.classList.contains('pager-prev') ? -1 : 1;
+    const next = Math.min(pages, Math.max(1, (pageState[key] || 1) + delta));
+    if (next === pageState[key]) return;
+    if (key === 'targets') syncDraftFromDom();
+    pageState[key] = next;
+    if (key === 'status') renderStatus();
+    else if (key === 'sessions') renderSessions();
+    else if (key === 'audit') loadAudit();
+    else if (key === 'targets') renderTargets();
+    else if (key === 'dir') loadDirPicker();
+  });
 }
 
 function bind() {
   byId('refresh').addEventListener('click', loadAll);
   doc.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchPage(t.dataset.page)));
+  bindPagers();
   byId('addTarget').addEventListener('click', () => {
-    const list = (configData.targets || [])
+    syncDraftFromDom();
+    const list = Array.isArray(draftTargets) ? draftTargets : [];
     const used = list.map(t => t.tid);
     let tid = 1; while (used.indexOf(tid) >= 0) tid++;
     const cfg = configData || {};
@@ -489,7 +612,8 @@ function bind() {
       iqn: (cfg.suggestIqn || 'iqn.local.nas:target') + ':target' + tid + '-' + randomSuffix(),
       enabled: true, chapEnabled: false, chapUser: '', chapSecret: '',
       aclMode: 'all', acl: [], luns: [{ lun: 1, name: 'disk' + tid, sizeGB: 10, pool: cfg.defaultPool || 'pool0', dir: 'data/ISCSI' }] };
-    configData.targets = list.concat([t]);
+    draftTargets = list.concat([t]);
+    pageState.targets = Math.ceil(draftTargets.length / PAGE_SIZE.targets);
     renderTargets();
     targetsDirty = true;
     notify('已添加 Target，请检查 IQN 与 LUN 后保存');
@@ -514,6 +638,7 @@ function bind() {
   if (ver) ver.textContent = '插件版本 ' + VERSION + ' · iSCSI Target 控制台';
 }
 
+initShell();
 bind();
 bindDirPicker();
 loadAll();
