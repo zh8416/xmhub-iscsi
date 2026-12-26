@@ -8,7 +8,7 @@
 const doc = document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.11';
+const VERSION = '1.0.12';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 
 let toastTimer = null, busy = false;
@@ -240,8 +240,8 @@ function renderStatus() {
 
   byId('stGlobal').className = 'hg-dm-status-pill ' + (enabled ? 'hg-pill-ok' : 'hg-pill-neutral');
   byId('stGlobal').textContent = enabled ? '已启用' : '已关闭';
-  byId('stripPort').textContent = '受管端口：' + (limits.port || 3260);
-  byId('stripState').textContent = '状态：' + (svc.active ? 'tgtd 运行中' : 'tgtd 已停止');
+  byId('stripPort').textContent = '连接端口：' + (limits.port || 3260);
+  byId('stripState').textContent = '状态：' + (svc.active ? '运行中' : '已停止');
 
   const metrics = [
     ['iSCSI 服务', pill(svc.active ? '运行中' : '已停止', svc.active ? 'ok' : 'warn')],
@@ -266,7 +266,7 @@ function renderStatus() {
 
   const pending = byId('pending');
   if (statusData && statusData.pending) {
-    pending.textContent = '配置已保存，正在应用到 tgtd…';
+    pending.textContent = '已保存，正在生效…';
     pending.hidden = false;
   } else pending.hidden = true;
   if (statusData && statusData.errors && statusData.errors.length) {
@@ -285,7 +285,7 @@ function renderSessions() {
   const state = statusData && statusData.state;
   const nexus = (state && state.nexus) || [];
   if (!nexus.length) {
-    byId('sessionRows').innerHTML = '<p class="hg-field-hint">当前没有活动的 iSCSI 会话</p>';
+    byId('sessionRows').innerHTML = '<p class="hg-field-hint">当前没有电脑连接</p>';
     return;
   }
   const targets = (state && state.targets) || [];
@@ -307,12 +307,12 @@ function renderSessions() {
 }
 
 async function disconnectSession(tid, sid) {
-  if (!window.confirm('确定断开这个会话？该 initiator 会立即失去磁盘连接，未写入数据可能丢失。')) return;
+  if (!window.confirm('确定断开这个会话？这台电脑会立即失去磁盘连接，未写入数据可能丢失。')) return;
   const requestId = 'kick-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
   try {
     setBusy(true);
     await api('disconnect_session', { tid: tid, sid: sid, requestId: requestId });
-    notify('断开请求已提交，等待后端执行…');
+    notify('已提交断开请求，请稍候…');
     for (let i = 0; i < 20; i++) {
       await new Promise(resolve => timer(resolve, 1500));
       statusData = await api('status');
@@ -323,7 +323,7 @@ async function disconnectSession(tid, sid) {
         return;
       }
     }
-    notify('已提交，但尚未收到执行结果，请稍后刷新会话', true);
+    notify('已提交，但暂未确认结果，请稍后点「刷新会话」', true);
   } catch (e) { showError(e.message); }
   finally { setBusy(false); }
 }
@@ -338,9 +338,9 @@ function lunCardHtml(lun, li) {
     '<div><h3 class="hg-dm-panel-title">LUN ' + (li + 1) + '</h3><p class="hg-plugin-kicker">磁盘镜像</p></div></div>' +
     '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm lun-remove">' + icon('trash', 14) + '移除</button></div>' +
     '<div class="hg-wb-grid-2">' +
-      field('LUN 名称', '<input type="text" class="hg-input lun-name" value="' + esc(lun.name || '') + '" placeholder="如 disk01" maxlength="32">') +
+      field('硬盘名称', '<input type="text" class="hg-input lun-name" value="' + esc(lun.name || '') + '" placeholder="如 disk01" maxlength="32">') +
       field('容量（GB）', '<input type="number" class="hg-input hg-tabular-nums lun-size" min="1" max="16384" step="1" value="' + esc(lun.sizeGB || 10) + '">') +
-      field('存储池', '<input type="text" class="hg-input lun-pool" value="' + esc(pool) + '" readonly aria-readonly="true">', '本机仅此一个存储池') +
+      field('存储池', '<input type="text" class="hg-input lun-pool" value="' + esc(pool) + '" readonly aria-readonly="true">', '本机固定为 pool0') +
       '<div><label class="hg-field-label">磁盘目录</label><div class="hg-folder-new-row">' +
         '<input type="text" class="hg-input lun-dir" value="' + esc(lun.dir || 'data/ISCSI') + '" maxlength="255" readonly aria-readonly="true">' +
         '<button type="button" class="hg-btn hg-btn-glass dir-pick">' + icon('folder', 14) + '浏览…</button>' +
@@ -360,17 +360,17 @@ function targetCardHtml(t, idx) {
     '<button type="button" class="hg-btn hg-btn-glass hg-btn-sm target-remove">' + icon('trash', 14) + '删除此 Target</button></div>' +
     '<div class="hg-wb-grid-2">' +
       field('名称', '<input type="text" class="hg-input t-name" value="' + esc(t.name || '') + '" maxlength="32" placeholder="如 storage">') +
-      field('TID（1-64，唯一）', '<input type="number" class="hg-input hg-tabular-nums t-tid" min="1" max="64" step="1" value="' + esc(t.tid || (idx + 1)) + '">') +
+      field('编号（1-64，不可重复）', '<input type="number" class="hg-input hg-tabular-nums t-tid" min="1" max="64" step="1" value="' + esc(t.tid || (idx + 1)) + '">') +
       '<div style="grid-column:1/-1">' +
-        field('IQN', '<input type="text" class="hg-input t-iqn" value="' + esc(t.iqn || '') + '" placeholder="iqn.YYYY-MM.local.<主机名>:<账号>:<名称>-<随机后缀>">') +
+        field('识别码（IQN）', '<input type="text" class="hg-input t-iqn" value="' + esc(t.iqn || '') + '" placeholder="iqn.YYYY-MM.local.<主机名>:<账号>:<名称>-<随机后缀>">') +
       '</div>' +
     '</div>' +
     '<div class="hg-plugin-info-list">' +
-      switchRow('启用此 Target', '停用会从系统移除 Target，但保留 LUN 文件。', 't-enabled', t.enabled !== false) +
-      switchRow('启用 CHAP 认证', '客户端连接需提供用户名与 12-16 位字母数字密码。', 't-chap', chap) +
+      switchRow('启用这块网络硬盘', '停用后电脑将无法连接，硬盘里的文件会保留。', 't-enabled', t.enabled !== false) +
+      switchRow('连接时要求输入密码', '开启后，电脑连接时需要填写用户名和密码（12-16 位字母或数字）。', 't-chap', chap) +
       '<div class="chap-fields"' + (chap ? '' : ' hidden') + '><div class="hg-wb-grid-2">' +
-        field('CHAP 用户名', '<input type="text" class="hg-input t-chapuser" value="' + esc(t.chapUser || '') + '" maxlength="32">') +
-        field('CHAP 密码（12-16 位字母数字）', '<input type="text" class="hg-input t-chapsecret" value="' + esc(t.chapSecret || '') + '" maxlength="16" autocomplete="off">') +
+        field('用户名', '<input type="text" class="hg-input t-chapuser" value="' + esc(t.chapUser || '') + '" maxlength="32">') +
+        field('密码（12-16 位字母或数字）', '<input type="text" class="hg-input t-chapsecret" value="' + esc(t.chapSecret || '') + '" maxlength="16" autocomplete="off">') +
       '</div></div>' +
     '</div>' +
     '<div class="hg-wb-grid-2">' +
@@ -379,7 +379,7 @@ function targetCardHtml(t, idx) {
         '<option value="custom"' + (acl ? ' selected' : '') + '>仅允许的 Initiator</option></select>' +
         '<div class="hg-field-hint">决定哪些客户端可以连接此 Target</div></div>' +
       '<div class="acl-fields"' + (acl ? '' : ' hidden') + '>' +
-        field('允许的 Initiator IQN（每行一个）',
+        field('允许连接的电脑标识（每行一个）',
           '<textarea class="hg-textarea t-acl" rows="3" placeholder="iqn.1991-05.com.microsoft:pc1">' + esc((t.acl || []).join('\n')) + '</textarea>') +
       '</div>' +
     '</div>' +
@@ -430,7 +430,7 @@ function renderTargets() {
   const editor = byId('targetEditor');
   const all = Array.isArray(draftTargets) ? draftTargets : [];
   if (!all.length) {
-    editor.innerHTML = '<section class="hg-state-panel">还没有 Target。点击上方「+ 添加 Target」开始。</section>';
+    editor.innerHTML = '<section class="hg-state-panel">还没有网络硬盘。点击上方「+ 添加 Target」开始。</section>';
     return;
   }
   const size = PAGE_SIZE.targets;
@@ -583,15 +583,13 @@ async function showCapabilities() {
     const r = await api('capabilities');
     const l = r.limits || {};
     const rows = [
-      ['服务端口', (l.port || 3260) + (l.portFixed ? '（固定）' : '')],
-      ['IO 线程范围', (l.ioThreadsRange || []).join(' - ')],
-      ['TID 范围', (l.tidRange || []).join(' - ')],
-      ['单 LUN 容量', (l.sizeRangeGB || []).join(' - ') + ' GB'],
-      ['应用周期', (l.applyIntervalSeconds || 15) + ' 秒'],
-      ['内核 LIO 支持', l.kernelLio ? '是' : '否（使用用户态 tgtd）'],
+      ['连接端口', (l.port || 3260) + (l.portFixed ? '（固定）' : '')],
+      ['性能档位范围', (l.ioThreadsRange || []).join(' - ')],
+      ['编号范围', (l.tidRange || []).join(' - ')],
+      ['单块硬盘最大容量', (l.sizeRangeGB || []).join(' - ') + ' GB'],
     ];
     byId('capResult').innerHTML = rows.map(x => infoRow(x[0], esc(x[1]))).join('') +
-      (r.note ? '<p class="hg-field-hint">' + esc(r.note) + '</p>' : '');
+      '<p class="hg-field-hint">以上为当前设备支持的范围；保存设置后会立即生效。</p>';
   } catch (e) { showError(e.message); }
 }
 
