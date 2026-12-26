@@ -311,7 +311,7 @@ def status(owner):
         if 'chapSecret' in t and t['chapSecret']:
             t['chapSecret'] = '***'
     return {
-        'ok': True, 'pluginVersion': '1.0.5', 'account': owner,
+        'ok': True, 'pluginVersion': '1.0.6', 'account': owner,
         'desired': safe_config, 'state': state,
         'hasState': state is not None,
         'pending': bool(state and state.get('pending')),

@@ -3,7 +3,7 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
@@ -17,11 +17,10 @@ let lastAuditCount = 0;
 // also turn .shell into an explicit scroll container with a visible adaptive
 // scrollbar and wheel forwarding that covers all six tab pages.
 let shellScroller = null;
-let updateScrollbar = function () {};
 
-// The desktop app clips plugins at the smallest ancestor (typically the
-// micro-app host ~658px), which can be well below window.innerHeight (~901px).
-// Use the minimum ancestor height so .shell never extends past the visible area.
+// Aligned to Hub .hg-app-shell[data-host-channel=desktop_micro_app] +
+// .hg-desktop-scrollport: the desktop app clips at the smallest ancestor
+// (typically micro-app ~658px), below window.innerHeight (~901px).
 function visibleHeight(root) {
   let min = window.innerHeight || 0;
   let node = root.parentElement;
@@ -52,63 +51,9 @@ function initShell() {
   root.classList.add("pc-scroll-ready");
   let lastH = 0;
 
-  // Content-aware draggable scrollbar that stays visible even if the
-  // desktop host hides native ::-webkit-scrollbar.
-  const track = doc.createElement("div");
-  track.className = "iscsi-scrollbar-track";
-  track.setAttribute("role", "scrollbar");
-  track.setAttribute("aria-label", "页面滚动条");
-  const thumb = doc.createElement("div");
-  thumb.className = "iscsi-scrollbar-thumb";
-  track.appendChild(thumb);
-  body.appendChild(track);
-
-  updateScrollbar = function () {
-    const ch = shell.clientHeight, sh = shell.scrollHeight;
-    const visible = sh > ch + 2;
-    track.hidden = !visible;
-    if (!visible) return;
-    const th = track.clientHeight || ch;
-    const thumbH = Math.max(28, Math.round(th * ch / sh));
-    const maxTop = Math.max(0, th - thumbH);
-    const top = Math.round(maxTop * shell.scrollTop / Math.max(1, sh - ch));
-    thumb.style.height = thumbH + "px";
-    thumb.style.top = top + "px";
-  };
-  shell.addEventListener("scroll", updateScrollbar, { passive: true });
-  window.setInterval(updateScrollbar, 300);
-
-  let dragging = false, startY = 0, startTop = 0;
-  thumb.addEventListener("pointerdown", event => {
-    dragging = true;
-    startY = event.clientY;
-    startTop = shell.scrollTop;
-    if (thumb.setPointerCapture) thumb.setPointerCapture(event.pointerId);
-    event.preventDefault();
-    event.stopPropagation();
-  });
-  window.addEventListener("pointermove", event => {
-    if (!dragging) return;
-    const th = track.clientHeight || shell.clientHeight;
-    const thumbH = thumb.offsetHeight || 28;
-    const ratio = (shell.scrollHeight - shell.clientHeight) / Math.max(1, th - thumbH);
-    shell.scrollTop = startTop + (event.clientY - startY) * ratio;
-    event.preventDefault();
-  });
-  window.addEventListener("pointerup", () => { dragging = false; });
-  track.addEventListener("pointerdown", event => {
-    if (event.target === thumb) return;
-    const rect = track.getBoundingClientRect();
-    const p = (event.clientY - rect.top) / Math.max(1, rect.height);
-    shell.scrollTop = p * shell.scrollHeight - shell.clientHeight / 2;
-    updateScrollbar();
-  });
-
   const applyViewport = () => {
     const h = visibleHeight(root);
     if (!h || h < 100) return;
-    // Recompute height even if unchanged, because ancestor layout may settle
-    // after script load (micro-app mounts asynchronously).
     lastH = h;
     root.style.setProperty("height", h + "px", "important");
     root.style.setProperty("min-height", "0", "important");
@@ -121,9 +66,9 @@ function initShell() {
     shell.style.setProperty("max-height", "100%", "important");
     shell.style.setProperty("overflow-y", "auto", "important");
     shell.style.setProperty("overflow-x", "hidden", "important");
-    shell.style.setProperty("overscroll-behavior", "contain", "important");
+    shell.style.setProperty("-webkit-overflow-scrolling", "touch", "important");
+    shell.style.setProperty("overscroll-behavior-y", "contain", "important");
     shell.style.setProperty("scrollbar-gutter", "stable", "important");
-    updateScrollbar();
   };
   applyViewport();
   window.addEventListener("resize", applyViewport);
@@ -134,8 +79,8 @@ function initShell() {
     ro.observe(root);
   }
 
-  // Forward wheel events into the innermost scrollable area (or .shell),
-  // because the desktop micro-app host may swallow wheel events.
+  // Same wheel forwarding as the vendor client-bridge.js: keep momentum
+  // native while ensuring the micro-app host cannot swallow wheel events.
   window.addEventListener("wheel", event => {
     if (event.ctrlKey || !event.deltaY || !root.contains(event.target)) return;
     const direction = event.deltaY > 0 ? 1 : -1;
@@ -163,7 +108,6 @@ function initShell() {
     if (!scroller) return;
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientHeight : 1);
     scroller.scrollTop += delta;
-    updateScrollbar();
     event.preventDefault();
     event.stopPropagation();
   }, { capture: true, passive: false });

@@ -563,3 +563,43 @@
 @media(max-width:520px){[data-minas-plugin="iscsi"].workbench-ui .workbench-update-content{padding:16px;gap:14px}[data-minas-plugin="iscsi"].workbench-ui .workbench-update-auth{grid-template-columns:minmax(0,1fr);gap:14px}}
 @media(prefers-reduced-motion:reduce){[data-minas-plugin="iscsi"].workbench-ui .workbench-proxy-switch-track,[data-minas-plugin="iscsi"].workbench-ui .workbench-proxy-switch-track::after,[data-minas-plugin="iscsi"].workbench-ui .workbench-proxy-auth summary::before{transition:none}}
 /* END SHARED ONLINE UPDATE */
+/* === Unified form controls (HyperGlass / .hg-input) === */
+/* Single source of truth for desktop + mobile + dialogs. Replaces the legacy
+   stacked 44px/32px !important overrides so no text field can drift. */
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){
+  box-sizing:border-box!important;width:100%;min-width:0;
+  min-height:var(--control-height);height:var(--control-height);padding:0 12px;
+  border:1px solid var(--border-hairline)!important;border-radius:var(--radius-control)!important;
+  background:var(--surface-recessed)!important;color:var(--text-primary)!important;
+  font-family:inherit!important;font-size:13.5px!important;font-weight:400!important;
+  line-height:1.5!important;box-shadow:none!important;outline:0!important;
+}
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):hover:not(:disabled){
+  border-color:var(--border-control)!important;
+}
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):focus{
+  background:var(--surface-glass-2)!important;border-color:var(--accent-primary)!important;
+  box-shadow:var(--focus-ring)!important;outline:0!important;
+}
+[data-minas-plugin="iscsi"] :is(input[readonly],input:disabled):not([type=checkbox]):not([type=radio]):not([role=switch]){
+  opacity:.6;cursor:default;
+}
+[data-minas-plugin="iscsi"] textarea:not(.ui-select-native){
+  height:auto;min-height:88px;padding:10px 12px;resize:vertical;
+}
+[data-minas-plugin="iscsi"] .ui-select-trigger{
+  min-height:var(--control-height);height:var(--control-height);padding:0 12px;
+  border:1px solid var(--border-hairline);border-radius:var(--radius-control);
+  background:var(--surface-recessed);color:var(--text-primary);font-size:13.5px;
+  box-shadow:none;
+}
+[data-minas-plugin="iscsi"] .ui-select-trigger:hover:not(:disabled),
+[data-minas-plugin="iscsi"] .ui-select-trigger[aria-expanded="true"]{
+  border-color:var(--accent-primary);background:var(--surface-glass-2);box-shadow:var(--focus-ring);
+}
+@media(max-width:600px){
+  [data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){
+    min-height:44px;height:44px;font-size:16px!important;line-height:24px!important;
+  }
+  [data-minas-plugin="iscsi"] .ui-select-trigger{min-height:44px;height:44px;font-size:16px}
+}

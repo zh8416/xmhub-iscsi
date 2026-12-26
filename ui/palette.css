@@ -144,3 +144,67 @@
 [data-minas-plugin="iscsi"] .wd-lun{flex-wrap:wrap;}
 [data-minas-plugin="iscsi"] .wd-lun .lun-dir-label{flex:1 1 100%;min-width:0;}
 [data-minas-plugin="iscsi"] .wd-lun .lun-dir-label input{width:100%;}
+/* === HyperGlass UI alignment (hub/web/styles.css) === */
+/* Shared design tokens with the community plugin market. Desktop and mobile
+   use the same palette so interface fixes can be owned upstream. */
+[data-minas-plugin="iscsi"]{
+  --bg-canvas:#F2F5F9;--surface-glass-2:#FFFFFF;--surface-recessed:rgba(235,240,247,.92);
+  --border-hairline:rgba(15,23,42,.08);--border-control:rgba(15,23,42,.28);
+  --text-primary:#0F172A;--text-secondary:#334155;--text-muted:#52627A;
+  --accent-primary:#1664FF;--accent-primary-hover:#0E53DB;
+  --shadow-card:0 8px 24px -6px rgba(15,23,42,.06),0 2px 6px -1px rgba(15,23,42,.04);
+  --focus-ring:0 0 0 3px rgba(22,100,255,.18);
+  --radius-control:10px;--control-height:38px;
+  --bg:var(--bg-canvas);--background:var(--bg);--surface:var(--surface-glass-2);
+  --surface-solid:var(--surface);--text:var(--text-primary);--muted:var(--text-muted);
+  --line:var(--border-hairline);--sidebar:var(--surface-recessed);
+  --accent:var(--accent-primary);--soft:var(--surface-recessed);--on-accent:#fff;
+  --shadow:var(--shadow-card);--card-radius:16px;--card-gap:14px;
+  color-scheme:light;background:var(--bg);color:var(--text);
+}
+@media(prefers-color-scheme:dark){[data-minas-plugin="iscsi"]:not(.desktop-client){
+  --bg-canvas:#0B0F17;--surface-glass-2:#1C2536;--surface-recessed:rgba(11,15,25,.92);
+  --border-hairline:rgba(148,163,184,.14);--border-control:rgba(148,163,184,.36);
+  --text-primary:#F1F5F9;--text-secondary:#A3B3CC;--text-muted:#8B9BB4;
+  --accent-primary:#3B82F6;--accent-primary-hover:#2563EB;
+  --shadow-card:0 8px 24px -6px rgba(0,0,0,.24);--focus-ring:0 0 0 3px rgba(59,130,246,.22);
+  --bg:var(--bg-canvas);--surface:var(--surface-glass-2);--text:var(--text-primary);
+  --muted:var(--text-muted);--line:var(--border-hairline);--sidebar:var(--surface-recessed);
+  --accent:var(--accent-primary);--soft:var(--surface-recessed);--on-accent:#fff;
+  --red:#FCA5A5;--danger:var(--red);--danger-soft:rgba(239,68,68,.16);
+  --amber:#FCD34D;--warning:var(--amber);--warning-soft:rgba(245,158,11,.16);
+  --success:#6EE7B7;--disabled-bg:#1E293B;--disabled-text:#94A3B8;--disabled-border:#334155;
+  color-scheme:dark;
+}}
+[data-minas-plugin="iscsi"] .minas-plugin-body{
+  background-color:var(--bg-canvas);
+  background-image:radial-gradient(circle at 12% 0%,rgba(22,100,255,.06),transparent 42%),
+                   radial-gradient(circle at 88% 8%,rgba(14,165,233,.05),transparent 38%);
+  background-attachment:scroll;
+  color:var(--text-primary);
+}
+[data-minas-plugin="iscsi"] :is(.panel,.card,.task-card,.share-card,.disk-card,.container-card,.image-card,.volume-card){
+  border-radius:var(--card-radius);border:1px solid var(--border-hairline);
+  box-shadow:var(--shadow-card);background:var(--surface-glass-2);
+}
+[data-minas-plugin="iscsi"] .tabs{
+  display:flex;flex-wrap:wrap;gap:4px;padding:5px;border:1px solid var(--border-hairline);
+  border-radius:12px;background:var(--surface-recessed);box-shadow:none;
+}
+[data-minas-plugin="iscsi"] .tab{
+  flex:1 0 auto;min-height:36px;padding:7px 12px;border:0;border-radius:9px;
+  background:transparent;color:var(--text-muted);font-size:13.5px;font-weight:500;
+}
+[data-minas-plugin="iscsi"] .tab.active{
+  background:var(--surface-glass-2);color:var(--accent-primary);box-shadow:var(--shadow-card);
+}
+[data-minas-plugin="iscsi"] :is(.button,.primary-button,.secondary-button,.danger-button,.action-button,button.primary,button.secondary,button.danger){
+  min-height:var(--control-height);padding:7px 14px;border-radius:var(--radius-control);
+  border:1px solid var(--border-hairline);font-size:13.5px;font-weight:500;box-shadow:none;
+}
+[data-minas-plugin="iscsi"] :is(.button.primary,.primary-button,button.primary){
+  background:var(--accent-primary);border-color:var(--accent-primary);color:var(--on-accent);
+}
+[data-minas-plugin="iscsi"] :is(.button.secondary,.secondary-button,button.secondary){
+  background:var(--surface-recessed);border-color:var(--border-hairline);color:var(--text-primary);
+}
