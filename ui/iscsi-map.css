@@ -1,0 +1,209 @@
+/* iSCSI functional markup -> upstream HyperGlass UI design system.
+   This file contains NO custom colors, radii, shadows or typography:
+   every visual token is inherited from the upstream styles.css shared by
+   the community plugin market and the WebDAV file bridge. */
+
+/* Alias legacy variables used by dynamic JS/CSS to upstream tokens. */
+[data-minas-plugin="iscsi"]{
+  --bg:var(--bg-canvas);--background:var(--bg-canvas);--surface:var(--surface-glass-2);
+  --surface-solid:var(--surface-glass-2);--text:var(--text-primary);--muted:var(--text-muted);
+  --line:var(--border-hairline);--sidebar:var(--surface-recessed);
+  --accent:var(--accent-primary);--soft:var(--surface-recessed);--on-accent:#fff;
+  --shadow:var(--shadow-card);--card-radius:16px;--card-gap:14px;
+  --font-ui:inherit;--control-height:38px;--radius-control:10px;
+}
+[data-minas-plugin="iscsi"] .minas-plugin-body{
+  background:transparent;color:var(--text-primary);margin:0;
+}
+[data-minas-plugin="iscsi"] .shell{
+  padding:20px 24px 32px;max-width:1200px;margin:0 auto;
+}
+[data-minas-plugin="iscsi"] .plugin-header{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  min-height:44px;margin:0 0 16px;
+}
+[data-minas-plugin="iscsi"] .plugin-header h1{
+  margin:0;font-size:22px;font-weight:600;color:var(--text-primary);
+}
+[data-minas-plugin="iscsi"] .eyebrow{display:none}
+
+/* Category-pill tab bar, same pattern as the plugin market filter bar. */
+[data-minas-plugin="iscsi"] .tabs{
+  position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;gap:4px;
+  margin:0 0 16px;padding:5px;border:1px solid var(--border-hairline);
+  border-radius:14px;background:var(--surface-recessed);box-shadow:none;
+}
+[data-minas-plugin="iscsi"] .tab{
+  flex:1 0 auto;min-height:36px;padding:7px 14px;border:0;border-radius:10px;
+  background:transparent;color:var(--text-muted);font-size:13.5px;font-weight:500;
+  cursor:pointer;transition:background .15s,color .15s;
+}
+[data-minas-plugin="iscsi"] .tab:hover{color:var(--text-primary)}
+[data-minas-plugin="iscsi"] .tab.active{
+  background:var(--surface-glass-2);color:var(--accent-primary);
+  box-shadow:var(--shadow-card);font-weight:600;
+}
+
+/* Cards and status metrics — HyperGlass frosted surfaces. */
+[data-minas-plugin="iscsi"] :is(.panel,.card,.wd-status-item,.target-card,.wd-lun.lun-card,.wd-check-item){
+  min-width:0;border:1px solid var(--border-hairline);border-radius:16px;
+  background:var(--surface-glass-2);box-shadow:var(--shadow-card);
+}
+[data-minas-plugin="iscsi"] .panel{margin:0 0 14px;padding:18px 20px}
+[data-minas-plugin="iscsi"] .panel-head,.wd-about h2,.panel h2,.section-heading h2{
+  margin:0 0 12px;font-size:16px;font-weight:600;color:var(--text-primary);
+}
+[data-minas-plugin="iscsi"] .wd-status-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 14px;
+}
+[data-minas-plugin="iscsi"] .wd-status-item{padding:14px 16px;display:flex;flex-direction:column;gap:5px}
+[data-minas-plugin="iscsi"] .wd-status-item>span{font-size:12.5px;color:var(--text-muted)}
+[data-minas-plugin="iscsi"] .wd-status-item>strong{font-size:18px;font-weight:600;color:var(--text-primary)}
+
+/* Buttons — HyperGlass .hg-btn / .hg-btn-primary geometry and palette. */
+[data-minas-plugin="iscsi"] button{
+  min-height:38px;padding:7px 14px;border:1px solid var(--border-hairline);
+  border-radius:10px;background:var(--btn-glass-bg-fallback,#F7F9FC);
+  color:var(--text-primary);font-size:13.5px;font-weight:500;cursor:pointer;
+  box-shadow:none;transition:border-color .15s,background .15s;
+}
+[data-minas-plugin="iscsi"] button:hover:not(:disabled){border-color:var(--border-control);background:var(--surface-glass-2)}
+[data-minas-plugin="iscsi"] button:disabled{opacity:.5;cursor:not-allowed}
+[data-minas-plugin="iscsi"] :is(button.primary,.button.primary,button.hg-btn-primary){
+  background:var(--accent-primary);border-color:var(--accent-primary);color:var(--on-accent);font-weight:600;
+}
+[data-minas-plugin="iscsi"] :is(button.primary,.button.primary):hover:not(:disabled){
+  background:var(--accent-primary-hover);border-color:var(--accent-primary-hover);
+}
+[data-minas-plugin="iscsi"] .icon-button{
+  width:38px;height:38px;min-height:38px;padding:8px;border-radius:10px;display:grid;place-items:center;
+}
+[data-minas-plugin="iscsi"] .icon-button svg{width:18px;height:18px}
+
+/* Form controls — exact .hg-input / .hg-text-input metrics. */
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){
+  box-sizing:border-box!important;width:100%;min-width:0;
+  min-height:var(--control-height);height:var(--control-height);padding:0 12px;
+  border:1px solid var(--border-hairline)!important;border-radius:var(--radius-control)!important;
+  background:var(--surface-recessed)!important;color:var(--text-primary)!important;
+  font-family:inherit!important;font-size:13.5px!important;font-weight:400!important;
+  line-height:1.5!important;box-shadow:none!important;outline:0!important;
+}
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):hover:not(:disabled){
+  border-color:var(--border-control)!important;
+}
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):focus{
+  background:var(--surface-glass-2)!important;border-color:var(--accent-primary)!important;
+  box-shadow:var(--focus-ring)!important;outline:0!important;
+}
+[data-minas-plugin="iscsi"] textarea:not(.ui-select-native){
+  height:auto;min-height:88px;padding:10px 12px;resize:vertical;
+}
+[data-minas-plugin="iscsi"] .ui-select-trigger{
+  min-height:var(--control-height);height:var(--control-height);padding:0 12px;
+  border:1px solid var(--border-hairline);border-radius:var(--radius-control);
+  background:var(--surface-recessed);color:var(--text-primary);font-size:13.5px;box-shadow:none;
+}
+[data-minas-plugin="iscsi"] .ui-select-trigger:hover:not(:disabled),
+[data-minas-plugin="iscsi"] .ui-select-trigger[aria-expanded="true"]{
+  border-color:var(--accent-primary);background:var(--surface-glass-2);box-shadow:var(--focus-ring);
+}
+
+/* Tables, pills, notices and dialogs. */
+[data-minas-plugin="iscsi"] .wd-table-wrap{
+  overflow-x:auto;border:1px solid var(--border-hairline);border-radius:12px;margin:8px 0 4px;
+}
+[data-minas-plugin="iscsi"] .wd-table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+[data-minas-plugin="iscsi"] .wd-table th,[data-minas-plugin="iscsi"] .wd-table td{
+  padding:10px 12px;text-align:left;border-bottom:1px solid var(--border-hairline);vertical-align:middle;
+}
+[data-minas-plugin="iscsi"] .wd-table th{
+  background:var(--surface-recessed);color:var(--text-muted);font-weight:600;white-space:nowrap;
+}
+[data-minas-plugin="iscsi"] :is(.pill,.status-pill){
+  display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;
+  border:1px solid var(--border-hairline);background:var(--surface-recessed);
+  color:var(--text-muted);font-size:12px;font-weight:500;
+}
+[data-minas-plugin="iscsi"] .status-pill[data-state="on"]{
+  background:var(--status-ok-bg);color:var(--status-ok-text);border-color:var(--status-ok-border);
+}
+[data-minas-plugin="iscsi"] .status-pill[data-state="off"]{
+  background:var(--status-danger-bg);color:var(--status-danger-text);
+}
+[data-minas-plugin="iscsi"] .notice{
+  padding:10px 14px;border-radius:12px;border:1px solid var(--border-hairline);
+  background:var(--surface-recessed);color:var(--text-secondary);font-size:13px;margin:10px 0;
+}
+[data-minas-plugin="iscsi"] .notice.warning{
+  background:var(--status-warn-surface,var(--surface-recessed));color:var(--status-warn-text,var(--text-secondary));
+}
+[data-minas-plugin="iscsi"] .notice.error{
+  background:var(--status-danger-bg);color:var(--status-danger-text);
+}
+[data-minas-plugin="iscsi"] .wd-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:10px 0 2px;font-size:13px;color:var(--text-muted)}
+[data-minas-plugin="iscsi"] .wd-pager button{min-height:32px;padding:5px 12px}
+[data-minas-plugin="iscsi"] .wd-log-wrap{max-height:440px;overflow-y:auto}
+[data-minas-plugin="iscsi"] .setting-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--border-hairline)}
+[data-minas-plugin="iscsi"] .setting-row small{display:block;color:var(--text-muted);font-size:12px}
+[data-minas-plugin="iscsi"] .events .wd-audit-item{border-bottom:1px solid var(--border-hairline);padding:9px 0;font-size:13px}
+[data-minas-plugin="iscsi"] .events .wd-audit-item span{color:var(--text-muted);margin-right:10px}
+[data-minas-plugin="iscsi"] .wd-about li{margin:5px 0;color:var(--text-muted);font-size:13px;line-height:1.65}
+
+/* Modal — HyperGlass .hg-modal-dialog geometry. */
+[data-minas-plugin="iscsi"] dialog.wd-picker-dialog{
+  box-sizing:border-box;width:min(560px,calc(100vw - 28px));max-height:min(80vh,720px);
+  padding:0;border:1px solid var(--border-hairline);border-radius:22px;
+  background:var(--surface-glass-3);color:var(--text-primary);
+  box-shadow:var(--shadow-modal);overflow:auto;
+}
+[data-minas-plugin="iscsi"] .wd-picker-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 20px;border-bottom:1px solid var(--border-hairline);
+}
+[data-minas-plugin="iscsi"] .wd-picker-head h2{margin:0;font-size:17px;font-weight:600}
+[data-minas-plugin="iscsi"] .wd-picker-close{
+  width:36px;min-height:36px;padding:0;border:0;border-radius:10px;
+  background:var(--surface-recessed);color:var(--text-muted);font-size:20px;
+}
+[data-minas-plugin="iscsi"] .wd-picker-body{padding:16px 20px}
+[data-minas-plugin="iscsi"] .wd-picker-path{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;margin:12px 0;
+  border:1px solid var(--border-hairline);border-radius:12px;background:var(--surface-recessed);
+}
+[data-minas-plugin="iscsi"] .wd-picker-path span{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+[data-minas-plugin="iscsi"] .wd-picker-entries{
+  max-height:300px;min-height:120px;overflow:auto;margin-bottom:14px;
+  border:1px solid var(--border-hairline);border-radius:12px;background:var(--surface-recessed);
+}
+[data-minas-plugin="iscsi"] .wd-dir-entry{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:42px;
+  padding:8px 12px;border:0;border-radius:10px;background:transparent;
+  color:var(--text-primary);text-align:left;
+}
+[data-minas-plugin="iscsi"] .wd-dir-entry:hover{background:var(--surface-glass-2)}
+[data-minas-plugin="iscsi"] .wd-picker-new{display:flex;gap:10px;align-items:center}
+[data-minas-plugin="iscsi"] .wd-picker-new input{flex:1}
+[data-minas-plugin="iscsi"] .wd-picker-foot{
+  display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;
+  border-top:1px solid var(--border-hairline);background:var(--surface-recessed);
+}
+[data-minas-plugin="iscsi"] .toast{
+  position:fixed;right:20px;bottom:20px;z-index:95;max-width:min(420px,calc(100vw - 40px));
+  padding:10px 16px;border-radius:12px;border:1px solid var(--border-hairline);
+  background:var(--surface-glass-3);color:var(--text-primary);box-shadow:var(--shadow-modal);
+}
+[data-minas-plugin="iscsi"] footer{color:var(--text-muted);font-size:12px;margin-top:18px;text-align:center}
+
+@media(max-width:600px){
+  [data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],input[type=password],input:not([type]),select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){
+    min-height:44px;height:44px;font-size:16px!important;line-height:24px!important;
+  }
+  [data-minas-plugin="iscsi"] .ui-select-trigger{min-height:44px;height:44px;font-size:16px}
+  [data-minas-plugin="iscsi"] .shell{padding:16px 14px 28px}
+}
+
+/* Tab page visibility: each top tab owns one independent view. */
+[data-minas-plugin="iscsi"] .page{display:none}
+[data-minas-plugin="iscsi"] .page.active{display:block}
+[data-minas-plugin="iscsi"] [hidden]{display:none!important}

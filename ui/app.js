@@ -3,7 +3,7 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
@@ -18,9 +18,10 @@ let lastAuditCount = 0;
 // scrollbar and wheel forwarding that covers all six tab pages.
 let shellScroller = null;
 
-// Aligned to Hub .hg-app-shell[data-host-channel=desktop_micro_app] +
-// .hg-desktop-scrollport: the desktop app clips at the smallest ancestor
-// (typically micro-app ~658px), below window.innerHeight (~901px).
+// Uses the exact upstream desktop contract shared by the community plugin
+// market and the WebDAV file bridge:
+//   .hg-app-shell[data-host-channel=desktop_micro_app] + --hg-desktop-viewport-height
+//   .hg-desktop-scrollport provides the native narrow inertial scrollbar.
 function visibleHeight(root) {
   let min = window.innerHeight || 0;
   let node = root.parentElement;
@@ -39,9 +40,9 @@ function initShell() {
   const root = doc.querySelector("[data-minas-plugin=iscsi]");
   if (!root) return;
   root.classList.add("workbench-ui");
-  const body = root.querySelector(".minas-plugin-body");
+  const appShell = root.querySelector(".hg-app-shell");
   const shell = root.querySelector(".shell");
-  if (!body || !shell) return;
+  if (!appShell || !shell) return;
   shellScroller = shell;
   const desktop = /SmartStorage|Electron/i.test(navigator.userAgent || "") ||
     !!window.__MICRO_APP_ENVIRONMENT__ ||
@@ -49,26 +50,14 @@ function initShell() {
     window.innerWidth >= 900;
   if (!desktop) return;
   root.classList.add("pc-scroll-ready");
+  appShell.setAttribute("data-host-channel", "desktop_micro_app");
   let lastH = 0;
 
   const applyViewport = () => {
     const h = visibleHeight(root);
-    if (!h || h < 100) return;
+    if (!h || h < 100 || h === lastH) return;
     lastH = h;
-    root.style.setProperty("height", h + "px", "important");
-    root.style.setProperty("min-height", "0", "important");
-    root.style.setProperty("overflow", "hidden", "important");
-    body.style.setProperty("height", "100%", "important");
-    body.style.setProperty("min-height", "0", "important");
-    body.style.setProperty("overflow", "hidden", "important");
-    shell.style.setProperty("height", "100%", "important");
-    shell.style.setProperty("min-height", "0", "important");
-    shell.style.setProperty("max-height", "100%", "important");
-    shell.style.setProperty("overflow-y", "auto", "important");
-    shell.style.setProperty("overflow-x", "hidden", "important");
-    shell.style.setProperty("-webkit-overflow-scrolling", "touch", "important");
-    shell.style.setProperty("overscroll-behavior-y", "contain", "important");
-    shell.style.setProperty("scrollbar-gutter", "stable", "important");
+    appShell.style.setProperty("--hg-desktop-viewport-height", h + "px");
   };
   applyViewport();
   window.addEventListener("resize", applyViewport);
@@ -79,8 +68,7 @@ function initShell() {
     ro.observe(root);
   }
 
-  // Same wheel forwarding as the vendor client-bridge.js: keep momentum
-  // native while ensuring the micro-app host cannot swallow wheel events.
+  // Same wheel forwarding as the vendor client-bridge.js.
   window.addEventListener("wheel", event => {
     if (event.ctrlKey || !event.deltaY || !root.contains(event.target)) return;
     const direction = event.deltaY > 0 ? 1 : -1;
@@ -112,7 +100,6 @@ function initShell() {
     event.stopPropagation();
   }, { capture: true, passive: false });
 
-  // One-shot telemetry in nginx access log to confirm the desktop boundary.
   window.setTimeout(() => {
     try {
       const chain = [];
@@ -123,9 +110,10 @@ function initShell() {
         n = n.parentElement;
       }
       const info = { iw: window.innerWidth, ih: window.innerHeight,
-        used: lastH, rc: root.clientHeight, sc: shell.clientHeight, sh: shell.scrollHeight,
+        used: lastH, channel: appShell.getAttribute("data-host-channel"),
+        rc: root.clientHeight, sc: shell.clientHeight, sh: shell.scrollHeight,
         so: window.getComputedStyle(shell).overflowY, chain: chain };
-      fetch("palette.css?diag=" + encodeURIComponent(JSON.stringify(info)), { cache: "no-store" });
+      fetch("theme-init.js?diag=" + encodeURIComponent(JSON.stringify(info)), { cache: "no-store" });
     } catch (_) {}
   }, 1500);
 }

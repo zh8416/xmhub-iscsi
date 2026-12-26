@@ -1,6 +1,23 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><meta name="plugin-base-path" content="__COMMUNITY_BASE_PATH__"><title>iSCSI 存储</title><link rel="stylesheet" href="palette.css?v=1.0.6"><link rel="stylesheet" href="style.css?v=1.0.6"><link rel="stylesheet" href="pc-fix.css?v=1.0.6"></head>
-<body><div data-minas-plugin="iscsi"><div class="minas-plugin-body"><main class="shell">
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="plugin-base-path" content="__COMMUNITY_BASE_PATH__" />
+  <meta name="plugin-inline-selector" content="[data-workbench-root]" />
+  <meta name="plugin-ui-engine" content="react-hyperglass" />
+  <meta name="m5c-ui-engine" content="react-hyperglass" />
+  <meta name="theme-color" content="#F2F5F9" />
+  <title>iSCSI 存储</title>
+  <script src="./theme-init.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=24864529a2b93a19" />
+  <link rel="stylesheet" href="./iscsi-map.css?v=1.0.7" />
+</head>
+<body>
+  <div id="root" class="plugin-workbench-mount" data-workbench-root="true" data-m5c-workbench-root="true">
+    <div data-minas-plugin="iscsi"><div class="minas-plugin-body">
+      <main class="hg-app-shell" id="iscsiAppShell">
+        <div class="shell hg-desktop-scrollport">
 <header class="plugin-header"><div><div class="eyebrow">XIAOMI SMART STORAGE</div><h1>iSCSI 存储</h1></div><button id="refresh" class="icon-button refresh-control" type="button" aria-label="刷新状态" title="刷新状态"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9 M20 4v5h-5"/></svg></button></header>
 <p id="error" class="notice warning" role="alert" hidden></p>
 <p id="pending" class="notice info" role="status" hidden></p>
@@ -60,4 +77,9 @@
   </div>
   <div class="wd-picker-foot"><button type="button" id="dirCancel">取消</button><button type="button" id="dirSelect" class="primary">选中当前目录</button></div>
 </dialog>
-</main></div></div><script src="app.js?v=1.0.6" defer></script></body></html>
+        </div>
+      </main>
+    </div></div>
+  </div>
+  <script src="app.js?v=1.0.7" defer></script>
+</body></html>
