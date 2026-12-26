@@ -31,10 +31,13 @@
 [data-minas-plugin="iscsi"] .wd-pager button:hover:not(:disabled){border-color:var(--accent,#285fc2);background:var(--soft,#e9effb);box-shadow:none}
 [data-minas-plugin="iscsi"] .wd-pager button:disabled{opacity:.45;cursor:not-allowed}
 
-/* Desktop adaptive scrollbar: a content-aware draggable thumb for every tab page. */
+/* Desktop adaptive scrollbar: content-aware draggable thumb covering all six tab pages. */
 [data-minas-plugin="iscsi"].pc-scroll-ready .tabs{top:0}
-[data-minas-plugin="iscsi"].pc-scroll-ready .shell{scrollbar-width:thin;scrollbar-color:#96a5b9 rgba(148,166,186,.12)}
-[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar{width:10px;height:10px}
-[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-track{background:rgba(148,166,186,.10);border-radius:10px}
-[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-thumb{background:#96a5b9;border:2px solid transparent;background-clip:padding-box;border-radius:10px}
-[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-thumb:hover{background:#6f819a;background-clip:padding-box}
+[data-minas-plugin="iscsi"].pc-scroll-ready .minas-plugin-body{position:relative}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell{scrollbar-width:none;padding-right:26px}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar{display:none;width:0;height:0}
+[data-minas-plugin="iscsi"].pc-scroll-ready .iscsi-scrollbar-track{position:absolute;top:0;right:0;bottom:0;width:12px;z-index:70;background:rgba(148,166,186,.12);border-radius:8px;cursor:pointer;overscroll-behavior:contain}
+[data-minas-plugin="iscsi"].pc-scroll-ready .iscsi-scrollbar-track[hidden]{display:none!important}
+[data-minas-plugin="iscsi"].pc-scroll-ready .iscsi-scrollbar-thumb{position:absolute;left:2px;right:2px;min-height:28px;border-radius:8px;background:#96a5b9;box-shadow:0 0 0 1px rgba(0,0,0,.06);cursor:grab;touch-action:none}
+[data-minas-plugin="iscsi"].pc-scroll-ready .iscsi-scrollbar-thumb:hover{background:#6f819a}
+[data-minas-plugin="iscsi"].pc-scroll-ready .iscsi-scrollbar-thumb:active{cursor:grabbing}
