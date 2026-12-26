@@ -3,7 +3,7 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
@@ -13,10 +13,83 @@ let lastAuditCount = 0;
 // Hub pages do not load the vendor client-bridge.js. Add the workbench-ui class
 // so style.css hides inactive .page sections: each top tab owns one view on
 // both desktop and mobile while keeping the familiar horizontal tab bar.
+// On desktop the host locks the viewport height with overflow:hidden, so we
+// also turn .shell into an explicit scroll container with a visible adaptive
+// scrollbar and wheel forwarding that covers all six tab pages.
+let shellScroller = null;
+
 function initShell() {
   const root = doc.querySelector('[data-minas-plugin="iscsi"]');
   if (!root) return;
   root.classList.add('workbench-ui');
+  const body = root.querySelector('.minas-plugin-body');
+  const shell = root.querySelector('.shell');
+  if (!body || !shell) return;
+  shellScroller = shell;
+  const desktop = /SmartStorage|Electron/i.test(navigator.userAgent || '') ||
+    !!window.__MICRO_APP_ENVIRONMENT__ ||
+    !!(window.microApp && typeof window.microApp.dispatch === 'function') ||
+    window.parent !== window;
+  if (!desktop) return;
+  root.classList.add('pc-scroll-ready');
+
+  let lastVh = 0;
+  const applyViewport = () => {
+    const vh = window.innerHeight || doc.documentElement.clientHeight || root.clientHeight;
+    if (!vh || vh < 100 || vh === lastVh) return;
+    lastVh = vh;
+    root.style.setProperty('height', vh + 'px', 'important');
+    root.style.setProperty('min-height', '0', 'important');
+    root.style.setProperty('overflow', 'hidden', 'important');
+    body.style.setProperty('height', '100%', 'important');
+    body.style.setProperty('min-height', '0', 'important');
+    body.style.setProperty('overflow', 'hidden', 'important');
+    shell.style.setProperty('height', '100%', 'important');
+    shell.style.setProperty('min-height', '0', 'important');
+    shell.style.setProperty('max-height', '100%', 'important');
+    shell.style.setProperty('overflow-y', 'auto', 'important');
+    shell.style.setProperty('overflow-x', 'hidden', 'important');
+    shell.style.setProperty('overscroll-behavior', 'contain', 'important');
+    shell.style.setProperty('scrollbar-gutter', 'stable', 'important');
+  };
+  applyViewport();
+  window.addEventListener('resize', applyViewport);
+  if (window.ResizeObserver) {
+    new ResizeObserver(applyViewport).observe(root);
+  }
+
+  // Forward wheel events into the innermost scrollable area (or .shell),
+  // because the desktop micro-app host may swallow wheel events.
+  window.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY || !root.contains(event.target)) return;
+    const direction = event.deltaY > 0 ? 1 : -1;
+    let node = event.target;
+    let scroller = null;
+    while (node && node !== window.document.body) {
+      if (node.scrollHeight > node.clientHeight + 1) {
+        const overflowY = window.getComputedStyle(node).overflowY;
+        if (/auto|scroll|overlay/.test(overflowY)) {
+          const canScroll = direction > 0
+            ? node.scrollTop < node.scrollHeight - node.clientHeight - 1
+            : node.scrollTop > 1;
+          if (canScroll) { scroller = node; break; }
+        }
+      }
+      if (node === shell) break;
+      node = node.parentElement;
+    }
+    if (!scroller && shell.scrollHeight > shell.clientHeight + 1) {
+      const canScroll = direction > 0
+        ? shell.scrollTop < shell.scrollHeight - shell.clientHeight - 1
+        : shell.scrollTop > 1;
+      if (canScroll) scroller = shell;
+    }
+    if (!scroller) return;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientHeight : 1);
+    scroller.scrollTop += delta;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true, passive: false });
 }
 
 const PAGE_SIZE = { status: 8, sessions: 8, audit: 10, targets: 5, dir: 20 };
@@ -545,7 +618,7 @@ function switchPage(page) {
     else t.removeAttribute('aria-current');
   });
   doc.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
-  const scroller = doc.querySelector('.desktop-frame>.shell') || doc.querySelector('.shell');
+  const scroller = shellScroller || doc.querySelector('.desktop-frame>.shell') || doc.querySelector('.shell');
   if (scroller) scroller.scrollTop = 0;
   else window.scrollTo(0, 0);
   if (page === 'sessions') renderSessions();

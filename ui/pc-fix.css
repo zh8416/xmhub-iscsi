@@ -1,5 +1,4 @@
 /* PC client cache-proof overrides; keep in sync with style.css. */
-/* PC client cache-proof overrides; keep in sync with style.css. */
 [data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid var(--line,#e4eaf2)!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui)!important;font-size:var(--type-field,16px)!important;font-weight:400!important;line-height:var(--type-field-line,24px)!important;box-shadow:none!important;outline:0!important}
 [data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):hover:not(:disabled),[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):focus{border-color:var(--accent,#4f65d8)!important;background:var(--surface,#fff)!important;box-shadow:none!important;outline:0!important}
 [data-minas-plugin="iscsi"] :is(input[readonly],input:disabled):not([type=checkbox]):not([type=radio]):not([role=switch]){background:var(--soft,#edf1ff)!important;color:var(--muted,#536074)!important;box-shadow:none!important;cursor:default}
@@ -31,3 +30,11 @@
 [data-minas-plugin="iscsi"] .wd-pager button{min-height:32px;padding:5px 12px;border:1px solid var(--line,#d5dce5);border-radius:8px;background:var(--surface,#fff);color:var(--text,#20242a);font-size:13px;font-weight:600;cursor:pointer;box-shadow:none}
 [data-minas-plugin="iscsi"] .wd-pager button:hover:not(:disabled){border-color:var(--accent,#285fc2);background:var(--soft,#e9effb);box-shadow:none}
 [data-minas-plugin="iscsi"] .wd-pager button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Desktop adaptive scrollbar: a content-aware draggable thumb for every tab page. */
+[data-minas-plugin="iscsi"].pc-scroll-ready .tabs{top:0}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell{scrollbar-width:thin;scrollbar-color:#96a5b9 rgba(148,166,186,.12)}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar{width:10px;height:10px}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-track{background:rgba(148,166,186,.10);border-radius:10px}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-thumb{background:#96a5b9;border:2px solid transparent;background-clip:padding-box;border-radius:10px}
+[data-minas-plugin="iscsi"].pc-scroll-ready .shell::-webkit-scrollbar-thumb:hover{background:#6f819a;background-clip:padding-box}
