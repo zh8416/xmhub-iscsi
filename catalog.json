@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "name": "iSCSI 存储",
+  "generatedAt": 1798281974,
+  "categories": [
+    {
+      "id": "monitoring",
+      "label": "系统监控"
+    },
+    {
+      "id": "container",
+      "label": "容器管理"
+    },
+    {
+      "id": "backup",
+      "label": "备份与同步"
+    },
+    {
+      "id": "download",
+      "label": "下载管理"
+    },
+    {
+      "id": "files",
+      "label": "文件共享"
+    },
+    {
+      "id": "media",
+      "label": "影音与安防"
+    }
+  ],
+  "packages": [
+    {
+      "id": "iscsi",
+      "name": "iSCSI 存储",
+      "version": "1.0.0",
+      "category": "files",
+      "categoryLabel": "文件共享",
+      "summary": "把 NAS 变成标准 iSCSI Target，管理 LUN、CHAP、访问控制与在线会话。",
+      "pluginId": 59103,
+      "port": 19890,
+      "uiKey": "iscsi",
+      "bundle": "bundles/iscsi-1.0.0.bundle.zip",
+      "signature": "bundles/iscsi-1.0.0.bundle.zip.sig",
+      "releaseTag": "plugin-iscsi-v1.0.0",
+      "assetName": "iscsi-1.0.0.mihub",
+      "assetSize": 1151692,
+      "sha256": "c90276b3d2b8ddf23e7f3ee394699e8702b1d2e90369097b65f6c64b31bd893b",
+      "iconSha256": "b7ef5c0c14c6329ac631ea0ab7e8c5427846a17b18771008c79a06dc340f8683",
+      "icon": "icons/iscsi.png",
+      "channel": "stable",
+      "navigation": {
+        "entryPath": "/plugin/__URL_USER_ID__/iscsi/",
+        "sortid": 59103,
+        "urls": []
+      },
+      "entry": {
+        "type": "unix-http"
+      },
+      "extension": {
+        "author": "zh8416",
+        "source": "https://github.com/zh8416/xmhub-iscsi",
+        "license": "GPL-3.0-or-later",
+        "minHubVersion": "1.3.4",
+        "architecture": "linux-arm64"
+      }
+    }
+  ]
+}
