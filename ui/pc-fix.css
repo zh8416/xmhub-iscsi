@@ -1,0 +1,26 @@
+/* PC client cache-proof overrides; keep in sync with style.css. */
+/* PC client cache-proof overrides; keep in sync with style.css. */
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){box-sizing:border-box!important;min-height:44px!important;padding:10px 12px!important;border:1px solid var(--line,#e4eaf2)!important;border-radius:8px!important;background:var(--bg,#f5f7fb)!important;color:var(--text,#20242a)!important;font-family:var(--font-ui)!important;font-size:var(--type-field,16px)!important;font-weight:400!important;line-height:var(--type-field-line,24px)!important;box-shadow:none!important;outline:0!important}
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):hover:not(:disabled),[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number],input[type=search],select,textarea):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input):focus{border-color:var(--accent,#4f65d8)!important;background:var(--surface,#fff)!important;box-shadow:none!important;outline:0!important}
+[data-minas-plugin="iscsi"] :is(input[readonly],input:disabled):not([type=checkbox]):not([type=radio]):not([role=switch]){background:var(--soft,#edf1ff)!important;color:var(--muted,#536074)!important;box-shadow:none!important;cursor:default}
+[data-minas-plugin="iscsi"] :is(.page-heading,.section-heading){display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0;margin:0 0 14px}
+[data-minas-plugin="iscsi"] .page-heading>div,[data-minas-plugin="iscsi"] .section-heading>div{min-width:0}
+[data-minas-plugin="iscsi"] .iscsi-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:start;margin-bottom:2px}
+[data-minas-plugin="iscsi"] .iscsi-form-grid>.field{min-width:0}
+[data-minas-plugin="iscsi"] .iscsi-form-grid>.field.wide{grid-column:1 / -1}
+[data-minas-plugin="iscsi"] .iscsi-form-grid .field>span:first-child{display:block;margin:0 0 6px;color:var(--muted,#5b6675)!important;font-size:var(--type-field,16px)!important;font-weight:600!important;line-height:var(--type-field-line,24px)!important;letter-spacing:.01em}
+[data-minas-plugin="iscsi"] .iscsi-form-grid input,[data-minas-plugin="iscsi"] .iscsi-form-grid select,[data-minas-plugin="iscsi"] .iscsi-form-grid textarea{width:100%;min-width:0}
+[data-minas-plugin="iscsi"] .wd-lun.lun-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--bg,#f8fafc);box-shadow:none}
+[data-minas-plugin="iscsi"] .lun-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin-bottom:14px}
+[data-minas-plugin="iscsi"] .panel-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}
+[data-minas-plugin="iscsi"] .iscsi-footer-actions{justify-content:flex-end;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+
+/* PC: make all text fields match the light/thin/small look of numeric fields. */
+[data-minas-plugin="iscsi"] :is(.t-name,.t-iqn,.t-chapuser,.t-chapsecret,.lun-name,.lun-size,.lun-pool,.lun-dir,.dir-picker input,input[type=text],input[type=number],input:not([type])):not([type=checkbox]):not([type=radio]):not([role=switch]):not(.ui-select-native):not(.workbench-proxy-switch-input){
+  box-sizing:border-box!important;min-height:32px!important;height:32px!important;padding:5px 10px!important;
+  border:1px solid #e6eaf0!important;border-radius:8px!important;background:#fff!important;color:#20242a!important;
+  font-family:inherit!important;font-size:13px!important;font-weight:400!important;line-height:20px!important;
+  box-shadow:none!important;outline:0!important;
+}
+[data-minas-plugin="iscsi"] :is(.t-name,.t-iqn,.lun-name,.lun-pool,.lun-dir):is(:hover,:focus),
+[data-minas-plugin="iscsi"] :is(input[type=text],input[type=number]):is(:hover,:focus){border-color:#c8d2e0!important;background:#fff!important;box-shadow:none!important;outline:0!important}
