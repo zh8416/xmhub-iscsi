@@ -3,7 +3,7 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
@@ -19,24 +19,21 @@ let lastAuditCount = 0;
 let shellScroller = null;
 let updateScrollbar = function () {};
 
-// Find the real visible boundary: the desktop app embeds plugins inside a
-// micro-app whose clientHeight can be smaller than window.innerHeight.
-function findBoundary(root) {
+// The desktop app clips plugins at the smallest ancestor (typically the
+// micro-app host ~658px), which can be well below window.innerHeight (~901px).
+// Use the minimum ancestor height so .shell never extends past the visible area.
+function visibleHeight(root) {
+  let min = window.innerHeight || 0;
   let node = root.parentElement;
-  let microApp = null;
-  let smallest = null;
-  while (node && node !== doc.documentElement && node !== doc.body) {
+  let guard = 0;
+  while (node && guard++ < 20) {
     const tag = (node.tagName || "").toLowerCase();
-    const cs = window.getComputedStyle(node);
-    if (!microApp && /^micro-app(?:-|$)/.test(tag) && !/^micro-app-(body|head|html)$/.test(tag)) {
-      microApp = node;
-    }
-    if (node.clientHeight > 200 && /hidden|clip|auto|scroll/.test(cs.overflowY)) {
-      if (!smallest || node.clientHeight < smallest.clientHeight) smallest = node;
-    }
+    if (tag === "body" || tag === "html") break;
+    const h = node.clientHeight;
+    if (h > 200 && h < min) min = h;
     node = node.parentElement || (node.getRootNode && node.getRootNode().host) || null;
   }
-  return microApp && microApp.clientHeight > 200 ? microApp : (smallest || root.parentElement || microApp);
+  return min;
 }
 
 function initShell() {
@@ -53,10 +50,9 @@ function initShell() {
     window.innerWidth >= 900;
   if (!desktop) return;
   root.classList.add("pc-scroll-ready");
-  const boundary = findBoundary(root);
   let lastH = 0;
 
-  // A content-aware draggable scrollbar that stays visible even if the
+  // Content-aware draggable scrollbar that stays visible even if the
   // desktop host hides native ::-webkit-scrollbar.
   const track = doc.createElement("div");
   track.className = "iscsi-scrollbar-track";
@@ -80,7 +76,7 @@ function initShell() {
     thumb.style.top = top + "px";
   };
   shell.addEventListener("scroll", updateScrollbar, { passive: true });
-  window.setInterval(updateScrollbar, 400);
+  window.setInterval(updateScrollbar, 300);
 
   let dragging = false, startY = 0, startTop = 0;
   thumb.addEventListener("pointerdown", event => {
@@ -109,10 +105,10 @@ function initShell() {
   });
 
   const applyViewport = () => {
-    const boundH = boundary ? boundary.clientHeight : 0;
-    const outerH = boundary && boundary.parentElement ? boundary.parentElement.clientHeight : 0;
-    const h = boundH > 200 ? boundH : (outerH > 200 ? outerH : window.innerHeight);
-    if (!h || h < 100 || h === lastH) return;
+    const h = visibleHeight(root);
+    if (!h || h < 100) return;
+    // Recompute height even if unchanged, because ancestor layout may settle
+    // after script load (micro-app mounts asynchronously).
     lastH = h;
     root.style.setProperty("height", h + "px", "important");
     root.style.setProperty("min-height", "0", "important");
@@ -131,9 +127,10 @@ function initShell() {
   };
   applyViewport();
   window.addEventListener("resize", applyViewport);
+  window.setInterval(applyViewport, 800);
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(applyViewport);
-    if (boundary) ro.observe(boundary);
+    if (root.parentElement) ro.observe(root.parentElement);
     ro.observe(root);
   }
 
@@ -182,8 +179,7 @@ function initShell() {
         n = n.parentElement;
       }
       const info = { iw: window.innerWidth, ih: window.innerHeight,
-        bh: boundary ? boundary.clientHeight : 0, used: lastH,
-        rc: root.clientHeight, sc: shell.clientHeight, sh: shell.scrollHeight,
+        used: lastH, rc: root.clientHeight, sc: shell.clientHeight, sh: shell.scrollHeight,
         so: window.getComputedStyle(shell).overflowY, chain: chain };
       fetch("palette.css?diag=" + encodeURIComponent(JSON.stringify(info)), { cache: "no-store" });
     } catch (_) {}
