@@ -3,39 +3,20 @@
 const doc = window.XiaomiPluginClient ? window.XiaomiPluginClient.document : document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 let toastTimer = null, busy = false, statusData = null, configData = null;
 let targetsDirty = false, dirTarget = null, dirPath = '';
 let draftTargets = null;
 let lastAuditCount = 0;
 
-// Hub pages do not load the vendor client-bridge.js. Restore the minimal shell
-// classes and desktop frame required by workbench-ui style.css so each tab
-// owns one independent page and the desktop sidebar layout works.
+// Hub pages do not load the vendor client-bridge.js. Add the workbench-ui class
+// so style.css hides inactive .page sections: each top tab owns one view on
+// both desktop and mobile while keeping the familiar horizontal tab bar.
 function initShell() {
   const root = doc.querySelector('[data-minas-plugin="iscsi"]');
   if (!root) return;
   root.classList.add('workbench-ui');
-  const ua = (navigator.userAgent || '');
-  const desktop = /SmartStorage|Electron/i.test(ua) || !!window.__MICRO_APP_ENVIRONMENT__ ||
-    !!(window.microApp && typeof window.microApp.dispatch === 'function');
-  if (desktop) root.classList.add('desktop-client');
-  const shell = root.querySelector('.shell');
-  const tabs = root.querySelector('.tabs');
-  if (shell && tabs && tabs.parentElement === shell && desktop && !root.querySelector('.desktop-frame')) {
-    const frame = doc.createElement('div');
-    frame.className = 'desktop-frame';
-    shell.parentNode.insertBefore(frame, shell);
-    frame.appendChild(tabs);
-    frame.appendChild(shell);
-    const ver = doc.createElement('div');
-    ver.className = 'workbench-version';
-    ver.innerHTML = '<span class="workbench-version-line">iSCSI 存储 · ' + esc(VERSION) + '</span>';
-    tabs.appendChild(ver);
-  }
-  root.querySelectorAll(':is(.page,dialog) :is(input[type=text],input[type=number],input[type=search],select,textarea)')
-    .forEach(el => { el.style.setProperty('box-sizing', 'border-box', 'important'); });
 }
 
 const PAGE_SIZE = { status: 8, sessions: 8, audit: 10, targets: 5, dir: 20 };
