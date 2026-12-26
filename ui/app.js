@@ -8,7 +8,7 @@
 const doc = document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.9';
+const VERSION = '1.0.10';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 
 let toastTimer = null, busy = false;
@@ -567,10 +567,12 @@ async function loadAudit() {
     const items = r.entries || [];
     lastAuditCount = items.length;
     byId('auditRows').innerHTML = items.length
-      ? pageSlice('audit', items).map(e =>
-          '<div class="hg-plugin-info-row"><span class="hg-field-hint hg-tabular-nums">' + esc(e.at) + '</span>' +
-          '<span>' + esc(e.action) + ' · ' + esc(e.summary) + '</span>' +
-          pill(e.result, e.result === 'ok' ? 'ok' : 'warn') + '</div>').join('') +
+      ? pageSlice('audit', items).map(e => {
+          const ok = /^(ok|已提交|成功|完成)$/i.test(String(e.result || '').trim());
+          return '<div class="hg-plugin-info-row"><span class="hg-field-hint hg-tabular-nums">' + esc(e.at) + '</span>' +
+            '<span>' + esc(e.action) + ' · ' + esc(e.summary) + '</span>' +
+            pill(e.result, ok ? 'ok' : 'warn') + '</div>';
+        }).join('') +
           (items.length > PAGE_SIZE.audit ? pagerHtml('audit', items.length) : '')
       : '<p class="hg-field-hint">暂无操作记录</p>';
   } catch (e) { showError(e.message); }
