@@ -13,6 +13,32 @@
   <script src="./theme-init.js"></script>
   <link rel="stylesheet" href="./styles.css?v=24864529a2b93a19" />
   <style>[hidden]{display:none!important}</style>
+  <style id="iscsi-mobile-row-fix">
+@media (max-width: 640px) {
+  #stTargetRows .hg-plugin-info-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title actions" "meta meta";
+    align-items: center;
+    row-gap: 4px;
+  }
+  #stTargetRows .hg-plugin-head-meta { display: contents; }
+  #stTargetRows .hg-plugin-head-meta > strong { grid-area: title; min-width: 0; }
+  #stTargetRows .hg-plugin-head-meta > .hg-plugin-kicker {
+    grid-area: meta;
+    margin-top: 0;
+  }
+  #stTargetRows .hg-plugin-info-row > .hg-wb-actions {
+    grid-area: actions;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+  #stTargetRows .hg-plugin-info-row > .hg-wb-actions > .hg-field-hint {
+    margin-top: 0;
+    white-space: nowrap;
+  }
+}
+  </style>
 </head>
 <body>
   <div id="root" class="plugin-workbench-mount" data-workbench-root="true" data-m5c-workbench-root="true">
@@ -232,7 +258,7 @@
             </section>
           </section>
 
-          <footer class="hg-plugin-kicker" id="pluginVersion">插件版本 1.0.13 · iSCSI 网络硬盘</footer>
+          <footer class="hg-plugin-kicker" id="pluginVersion">插件版本 1.0.14 · iSCSI 网络硬盘</footer>
         </main>
       </div>
 
@@ -270,6 +296,6 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=1.0.13" defer></script>
+  <script src="app.js?v=1.0.14" defer></script>
 </body>
 </html>
