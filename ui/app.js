@@ -8,7 +8,7 @@
 const doc = document;
 const byId = id => doc.getElementById(id);
 const client = window.XiaomiPluginClient;
-const VERSION = '1.0.12';
+const VERSION = '1.0.13';
 const API_BASE = window.__MICRO_APP_PUBLIC_PATH__ || document.baseURI;
 
 let toastTimer = null, busy = false;
@@ -99,6 +99,14 @@ function initShell() {
   if (!shell) return;
   const mode = detectChannel();
   shell.setAttribute('data-host-channel', mode);
+  // 与上游外壳一致：仅桌面微应用使用 .hg-desktop-scrollport 内部滚动容器；
+  // 手机端 / 局域网直连直接把内容放在 .hg-app-shell 下，由页面原生滚动。
+  const port = byId('iscsiScrollport');
+  if (mode !== 'desktop_micro_app' && port) {
+    const anchor = byId('toastHost') || null;
+    while (port.firstChild) shell.insertBefore(port.firstChild, anchor);
+    port.remove();
+  }
   installViewport(shell, mode);
   const strip = byId('stripChannel');
   if (strip) strip.textContent = '通道：' + channelLabel(mode);
@@ -224,7 +232,12 @@ function switchRow(label, hint, className, checked) {
     (hint ? '<div class="hg-field-hint">' + esc(hint) + '</div>' : '') + '</span></label>';
 }
 function scroller() {
-  return doc.querySelector('.hg-desktop-scrollport') || doc.querySelector('.hg-app-shell');
+  return doc.querySelector('.hg-desktop-scrollport');
+}
+function resetScroll() {
+  const box = scroller();
+  if (box) box.scrollTop = 0;
+  else if (window.scrollTo) window.scrollTo(0, 0);
 }
 
 /* ---------- 状态页 ---------- */
@@ -673,8 +686,7 @@ function switchPage(page) {
     p.classList.toggle('is-active', active);
     p.hidden = !active;
   });
-  const box = scroller();
-  if (box) box.scrollTop = 0;
+  resetScroll();
   if (page === 'sessions') renderSessions();
   if (page === 'audit') loadAudit();
   if (page === 'about') showCapabilities();
